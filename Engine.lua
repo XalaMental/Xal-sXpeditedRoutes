@@ -266,7 +266,10 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
             if addonTable.ForeverImport and addonTable.ForeverImport.Init then addonTable.ForeverImport:Init() end
             if addonTable.Sync and addonTable.Sync.Init then addonTable.Sync:Init() end
             if addonTable.LiveScan and addonTable.LiveScan.Init then addonTable.LiveScan:Init() end
+            if addonTable.TrackingRestore and addonTable.TrackingRestore.Init then addonTable.TrackingRestore:Init() end
             if addonTable.QuickButton.Init then addonTable.QuickButton:Init() end
+            if addonTable.RouteLine and addonTable.RouteLine.Init then addonTable.RouteLine:Init() end
+            if addonTable.ShortestRoute and addonTable.ShortestRoute.Init then addonTable.ShortestRoute:Init() end
             if addonTable.RunTracker.Init then addonTable.RunTracker:Init() end
             if addonTable.MinimapButton and addonTable.MinimapButton.Register then addonTable.MinimapButton:Register() end
             if addonTable.WhatsNew and addonTable.WhatsNew.CheckAndShow then addonTable.WhatsNew:CheckAndShow() end
