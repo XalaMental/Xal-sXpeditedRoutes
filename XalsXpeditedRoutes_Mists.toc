@@ -25,6 +25,7 @@ libs\LibDBIcon\LibDBIcon-1.0.lua
 Bootstrap.lua
 BrandStyle.lua
 XalsSkins.lua
+Xals3D.lua
 WhatsNew.lua
 Helpers.lua
 Engine.lua
@@ -33,6 +34,8 @@ NodeLogger.lua
 Sounds.lua
 PathPlanner.lua
 Beacon.lua
+RouteLine.lua
+ShortestRoute.lua
 DungeonBeacon.lua
 MarkerRenderer.lua
 QuickButton.lua
