@@ -1,5 +1,23 @@
 # Xal's Xpedited Routes - Changelog
 
+## 2.10.0 - November 27, 2026
+
+---
+
+This one's a major rebuild. I went back through the parts I use every time I'm out farming and rebuilt them to look and work better. The floating button is now one letter that shows what you're tracking, with your routes and tally tucked behind a right-click. The Places button is now a tavern sign that opens into a honeycomb. Your whole route is back on the map as a line, and the settings got a new look to match. And on a character with no gathering profession, the button stays out of your way. Thanks for being part of the Xal family - hope it makes your farming a lot easier.
+
+### 🆕 New
+- **Letter button (WoW: Forever)** - M, H or D. Left-click switches tracking; right-click pops out your routes and the Gather Tally. Bordered or free floating, with six route effects.
+- **Places honeycomb (WoW: Forever)** - a tavern sign that opens to its right, now with stable masters and weapon masters. Weapons match your class and learned professions get a gold border.
+- **Whole-route line** - your route on the minimap and world map. With Shortest Path Forever installed it draws the walking path too.
+- **Tracking help (WoW: Forever)** - turn tracking back on after a death, or let Dual switch between herbs and ore.
+- **New settings look** - raised borders, pill switches and new sliders.
+
+### 🔧 Fixed
+- **Button on non-gatherers** - hidden on characters with no gathering profession.
+- **Node glow (Forever)** - only lights what your character can gather.
+- **Chat spam** - no message when you gather a node you already have.
+
 ## 2.9.0 - November 15, 2026
 
 ---
