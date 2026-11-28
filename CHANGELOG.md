@@ -1,6 +1,6 @@
 # Xal's Xpedited Routes - Changelog
 
-## 2.10.0 - November 27, 2026
+## 3.0.0 - November 27, 2026
 
 ---
 
