@@ -48,7 +48,7 @@ local function GetStatsString()
                 and mapID ~= "foreverDataImported" and mapID ~= "shareEnabled"
                 and mapID ~= "liveScanEnabled" and mapID ~= "liveScanTimer" and mapID ~= "liveScanTimerSeconds"
                 and mapID ~= "liveScanDistance" and mapID ~= "liveScanDistanceYards" and mapID ~= "liveScanDim"
-                and mapID ~= "liveScanArrow" and mapID ~= "liveArrowPosition" and mapID ~= "liveScanRare" and mapID ~= "liveScanRoute" and mapID ~= "liveScanAfterEvents" and mapID ~= "skin"
+                and mapID ~= "liveScanArrow" and mapID ~= "liveArrowPosition" and mapID ~= "liveScanRare" and mapID ~= "liveScanRoute" and mapID ~= "liveScanAfterEvents" and mapID ~= "skin" and mapID ~= "routeEffect" and mapID ~= "spfRoute" and mapID ~= "buttonStyle"
                 and type(nodes) == "table" then
                 mapCount = mapCount + 1
                 totalNodes = totalNodes + #nodes
@@ -75,9 +75,14 @@ StaticPopupDialogs["XALXR_RESET_FLOATING_DEFAULTS"] = {
     OnAccept = function()
         XalsXRDB.showHelperButton = nil
         XalsXRDB.helperButtonScale = nil
+        XalsXRDB.routeEffect = nil
+        XalsXRDB.buttonStyle = nil
+        if addonTable.LetterButton and addonTable.LetterButton.ApplyStyle then addonTable.LetterButton:ApplyStyle() end
+        if floatingPanel and floatingPanel.markStyle then floatingPanel.markStyle() end
         QuickButton:Show()
         if QuickButton.ApplyScale then QuickButton:ApplyScale() end
         if floatingPanel and floatingPanel.Refresh then floatingPanel.Refresh() end
+        if floatingPanel and floatingPanel.markEffect then floatingPanel.markEffect() end
     end,
     timeout = 0,
     whileDead = true,
@@ -178,82 +183,22 @@ local function AddDivider(panel, anchorTo, yGap)
 
     -- A small compass star sits in the middle of every divider (Routes-only art,
     -- Textures\CompassStar.tga: white on transparent, tinted with the skin's accent).
-    local star = panel:CreateTexture(nil, "ARTWORK", nil, 2)
-    star:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\CompassStar")
-    star:SetSize(28, 28)
-    star:SetPoint("CENTER", div, "CENTER", 0, 0)
-    star:SetVertexColor(Brand.ACCENT[1], Brand.ACCENT[2], Brand.ACCENT[3], 1)
+    local function Star(sub, x, y, r, g, b)
+        local star = div:CreateTexture(nil, "OVERLAY", nil, sub)
+        star:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\CompassStar")
+        star:SetSize(30, 30)
+        star:SetPoint("CENTER", div, "CENTER", x, y)
+        star:SetVertexColor(r, g, b, 1)
+    end
+    Star(1, 1.5, -2, 0, 0, 0) -- shadow, so the star stands off the bar
+    Star(2, 0, 0, Brand.ACCENT[1], Brand.ACCENT[2], Brand.ACCENT[3])
     return div
 end
-
--- A slide switch, used instead of the family checkbox on Routes' settings pages
--- (Routes-only look). Same small API as Brand.MakeCheckbox - SetChecked,
--- GetChecked and an OnToggle handler - so every toggle works unchanged. A slim
--- track with a sliding square; when on it lights up in the skin's accent and gets
--- a soft glow behind it.
-local function MakeSwitch(parent)
-    local sw = CreateFrame("Button", nil, parent)
-    PixelUtil.SetSize(sw, 34, 18)
-
-    local accent = Brand.ACCENT
-    local edge = sw:CreateTexture(nil, "BACKGROUND")
-    edge:SetAllPoints()
-    edge:SetColorTexture(accent[1], accent[2], accent[3], 1)
-    local inner = sw:CreateTexture(nil, "BORDER")
-    inner:SetPoint("TOPLEFT", 2, -2)
-    inner:SetPoint("BOTTOMRIGHT", -2, 2)
-    inner:SetColorTexture(Brand.WINDOW_BG[1], Brand.WINDOW_BG[2], Brand.WINDOW_BG[3], 1)
-    local lit = sw:CreateTexture(nil, "ARTWORK")
-    lit:SetPoint("TOPLEFT", 2, -2)
-    lit:SetPoint("BOTTOMRIGHT", -2, 2)
-    lit:SetColorTexture(accent[1], accent[2], accent[3], 0.3)
-    lit:Hide()
-    local halo = sw:CreateTexture(nil, "ARTWORK", nil, 1)
-    halo:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Glow")
-    halo:SetSize(34, 34)
-    halo:SetVertexColor(accent[1], accent[2], accent[3], 0.55)
-    halo:Hide()
-    local thumb = sw:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(10, 10)
-
-    sw.checked = false
-    local function Draw()
-        thumb:ClearAllPoints()
-        halo:ClearAllPoints()
-        if sw.checked then
-            thumb:SetPoint("RIGHT", sw, "RIGHT", -4, 0)
-            thumb:SetColorTexture(accent[1], accent[2], accent[3], 1)
-            lit:Show()
-            halo:SetPoint("CENTER", thumb, "CENTER", 0, 0)
-            halo:Show()
-        else
-            thumb:SetPoint("LEFT", sw, "LEFT", 4, 0)
-            thumb:SetColorTexture(Brand.DESC_COLOR[1], Brand.DESC_COLOR[2], Brand.DESC_COLOR[3], 1)
-            lit:Hide()
-            halo:Hide()
-        end
-    end
-    Draw()
-
-    function sw:SetChecked(state)
-        self.checked = state and true or false
-        Draw()
-    end
-    function sw:GetChecked()
-        return self.checked
-    end
-    sw:SetScript("OnClick", function(self)
-        self:SetChecked(not self.checked)
-        if self.OnToggle then self.OnToggle(self) end
-    end)
-    return sw
-end
-
 -- A checkbox with a short label beside it and a dim description under it.
 -- onToggle runs with the NEW state already applied (self:GetChecked()).
 -- Returns the description (anchor for whatever comes next) and the checkbox.
 local function AddToggle(panel, anchorTo, yGap, label, description, onToggle)
-    local cb = MakeSwitch(panel)
+    local cb = Brand.MakeSwitch(panel) -- the family pill switch (Xals3D.lua)
     cb:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", 0, yGap)
     cb.OnToggle = onToggle
 
@@ -268,31 +213,24 @@ local function AddToggle(panel, anchorTo, yGap, label, description, onToggle)
     return desc, cb
 end
 
--- A label above a native slider (Blizzard's OptionsSliderTemplate is the one
--- widget still used native). formatFn turns the snapped value into the text
--- shown above the track. slider:Sync(value) sets the value AND the text, for
--- the panel's Refresh function. Needs a real global frame name - the
--- template's Low/High/Text sub-regions are only reachable by name.
+-- A label above the family 3D slider (Xals3D.lua). formatFn turns the snapped
+-- value into the text shown above the track. slider:Sync(value) sets the value AND
+-- the text, for the panel's Refresh function.
 local function AddSlider(panel, anchorTo, yGap, name, label, min, max, step, formatFn, onChange)
     local lbl = Brand.FS(panel, label, Brand.BODY_FONT_PATH, PANEL_LABEL_FONT_SIZE, nil,
         Brand.TEXT_COLOR[1], Brand.TEXT_COLOR[2], Brand.TEXT_COLOR[3])
     lbl:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", 0, yGap)
     lbl:SetJustifyH("LEFT")
 
-    local slider = CreateFrame("Slider", name, panel, "OptionsSliderTemplate")
+    local slider = Brand.MakeSlider(name, panel, 220)
     slider:SetPoint("TOPLEFT", lbl, "BOTTOMLEFT", 4, -22)
-    slider:SetWidth(220)
     slider:SetMinMaxValues(min, max)
     slider:SetValueStep(step)
     slider:SetObeyStepOnDrag(true)
 
-    _G[name .. "Low"]:SetText("")
-    _G[name .. "High"]:SetText("")
-    local valueText = _G[name .. "Text"]
-    valueText:SetFont(Brand.BODY_FONT_PATH, PANEL_LABEL_FONT_SIZE, "")
-    -- Blizzard's template hardcodes this text gold - doesn't read Brand.*.
-    valueText:SetTextColor(Brand.TEXT_COLOR[1], Brand.TEXT_COLOR[2], Brand.TEXT_COLOR[3])
-
+    local valueText = Brand.FS(slider, "", Brand.BODY_FONT_PATH, PANEL_LABEL_FONT_SIZE, nil,
+        Brand.TEXT_COLOR[1], Brand.TEXT_COLOR[2], Brand.TEXT_COLOR[3])
+    valueText:SetPoint("BOTTOM", slider, "TOP", 0, 2)
     slider:SetScript("OnValueChanged", function(_, value)
         value = math.floor(value / step + 0.5) * step
         valueText:SetText(formatFn(value))
@@ -399,6 +337,39 @@ local function BuildRootPanel()
         afterLumber = AddDivider(rootPanel, lumberDesc, -14)
     end
 
+    -- WoW: Forever only: bring Find Herbs / Find Minerals back after a death, and Dual,
+    -- which switches between the two.
+    local TrackingRestore = addonTable.TrackingRestore
+    local trackCheck, trackButtons, dualCheck, dualSlider
+    if TrackingRestore and TrackingRestore.supported then
+        local trackHeader = AddSection(rootPanel, afterLumber, "Gathering tracking")
+        local trackDesc
+        trackDesc, trackCheck = AddToggle(rootPanel, trackHeader, -10,
+            "Turn herb or ore tracking back on after a death",
+            "Off by default. Once you're alive again, the tracking picked below is turned back on. A character with only one of the two gets that one.",
+            function(self)
+                TrackingRestore:SetEnabled(self:GetChecked() and true or false)
+            end)
+        local trackGrid
+        trackButtons, trackGrid = AddPickerGrid(rootPanel, trackDesc, -10,
+            TrackingRestore.CHOICES, TrackingRestore.LABELS, 3, 136, 24,
+            function(key)
+                TrackingRestore:SetChoice(key)
+            end)
+        local dualDesc
+        dualDesc, dualCheck = AddToggle(rootPanel, trackGrid, -14,
+            "Dual: switch between Find Herbs and Find Minerals",
+            "Off by default. For a character with both: only one can be on at a time, so this takes turns. It waits while you're in combat, casting, looting or on a flight, and while this is on it takes the place of the pick above.",
+            function(self)
+                TrackingRestore:SetDual(self:GetChecked() and true or false)
+            end)
+        dualSlider = AddSlider(rootPanel, dualDesc, -12, "XalsXRTrackDualSlider",
+            "Seconds between switches", TrackingRestore.MIN_SECONDS, TrackingRestore.MAX_SECONDS, 1,
+            function(v) return v .. " sec" end,
+            function(v) TrackingRestore:SetSeconds(v) end)
+        afterLumber = AddDivider(rootPanel, dualSlider, -22)
+    end
+
     local minimapHeader = AddSection(rootPanel, afterLumber, "Minimap button")
     local minimapDesc, minimapCheck = AddToggle(rootPanel, minimapHeader, -10,
         "Show the minimap button",
@@ -433,6 +404,15 @@ local function BuildRootPanel()
             lumberCheck:SetChecked(not (XalsXRDB and XalsXRDB.lumberEnabled == false))
         end
         slider:Sync((XalsXRDB and XalsXRDB.autoAdvanceDistance) or 50)
+        if trackCheck then
+            trackCheck:SetChecked(TrackingRestore:IsEnabled())
+            local choice = TrackingRestore:GetChoice()
+            for key, button in pairs(trackButtons) do
+                button:SetSelected(key == choice)
+            end
+            dualCheck:SetChecked(TrackingRestore:IsDual())
+            dualSlider:Sync(TrackingRestore:GetSeconds())
+        end
         local currentSkin = (XalsXRDB and XalsXRDB.skin) or "current"
         for key, button in pairs(rootPanel.skinButtons or {}) do
             button:SetSelected(key == currentSkin)
@@ -444,18 +424,144 @@ local function BuildRootPanel()
     return rootPanel
 end
 
+-- Every route-running effect as a moving preview tile, three across. Click one to pick
+-- it. Returns a frame to anchor the next element to, and a function that re-marks the
+-- picked tile. WoW: Forever only (the letter button).
+local TILE_W, TILE_H, TILE_GAP = 140, 150, 10
+
+local function AddEffectTiles(panel, anchorTo, yGap)
+    local Effects = addonTable.RouteEffects
+    local grid = CreateFrame("Frame", nil, panel)
+    local rows = math.ceil(#Effects.ORDER / 3)
+    grid:SetSize(TILE_W * 3 + TILE_GAP * 2, rows * TILE_H + (rows - 1) * TILE_GAP)
+    grid:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", 0, yGap)
+
+    local tiles = {}
+    local function Mark()
+        local picked = Effects.Get()
+        for key, tile in pairs(tiles) do
+            local on = key == picked
+            tile.rim:SetKind(on and "tileOn" or "tile")
+            local text = on and Brand.BODY_COLOR or Brand.DESC_COLOR
+            tile.label:SetTextColor(text[1], text[2], text[3], 1)
+        end
+    end
+    for i, key in ipairs(Effects.ORDER) do
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        local tile = CreateFrame("Button", nil, grid)
+        tile:SetSize(TILE_W, TILE_H)
+        tile:SetPoint("TOPLEFT", grid, "TOPLEFT", col * (TILE_W + TILE_GAP), -row * (TILE_H + TILE_GAP))
+        tile:SetClipsChildren(true)
+
+        local bg = tile:CreateTexture(nil, "BACKGROUND")
+        bg:SetPoint("TOPLEFT", 5, -5)
+        bg:SetPoint("BOTTOMRIGHT", -5, 5)
+        bg:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Float\\TileBg")
+        local hover = tile:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetPoint("TOPLEFT", 5, -5)
+        hover:SetPoint("BOTTOMRIGHT", -5, 5)
+        hover:SetColorTexture(1, 1, 1, 0.06)
+
+        local preview = Effects:Create(tile, 76, 0, 8)
+
+        -- Border and name sit above the moving art
+        local over = CreateFrame("Frame", nil, tile)
+        over:SetAllPoints()
+        over:SetFrameLevel(tile:GetFrameLevel() + 8)
+        tile.rim = Brand.Rim(over, "tile", over)
+        tile.label = Brand.FS(over, Effects.LABELS[key], Brand.BODY_SEMIBOLD_FONT_PATH, 11, "OUTLINE",
+            Brand.DESC_COLOR[1], Brand.DESC_COLOR[2], Brand.DESC_COLOR[3])
+        tile.label:SetPoint("BOTTOM", over, "BOTTOM", 0, 10)
+
+        local function Animate()
+            preview:Draw(addonTable.LetterButton:State(), key, GetTime())
+        end
+        tile:SetScript("OnUpdate", Animate) -- only runs while the page is on screen
+        Animate()
+
+        tile:SetScript("OnClick", function()
+            XalsXRDB.routeEffect = key
+            Mark()
+        end)
+        tiles[key] = tile
+    end
+    Mark()
+    return grid, Mark
+end
+
+-- The two button styles as picture tiles. WoW: Forever only. Returns a frame to anchor
+-- the next element to, and a function that re-marks the picked tile.
+local function AddStyleTiles(panel, anchorTo, yGap)
+    local Letter = addonTable.LetterButton
+    local WIDE, HIGH = 215, 140
+    local row = CreateFrame("Frame", nil, panel)
+    row:SetSize(WIDE * 2 + TILE_GAP, HIGH)
+    row:SetPoint("TOPLEFT", anchorTo, "BOTTOMLEFT", 0, yGap)
+
+    local tiles = {}
+    local function Mark()
+        local picked = Letter.Style()
+        for key, tile in pairs(tiles) do
+            local on = key == picked
+            tile.rim:SetKind(on and "tileOn" or "tile")
+            local text = on and Brand.BODY_COLOR or Brand.DESC_COLOR
+            tile.label:SetTextColor(text[1], text[2], text[3], 1)
+        end
+    end
+
+    for i, key in ipairs(Letter.STYLES) do
+        local tile = CreateFrame("Button", nil, row)
+        tile:SetSize(WIDE, HIGH)
+        tile:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * (WIDE + TILE_GAP), 0)
+        tile:SetClipsChildren(true)
+
+        local bg = tile:CreateTexture(nil, "BACKGROUND")
+        bg:SetPoint("TOPLEFT", 5, -5)
+        bg:SetPoint("BOTTOMRIGHT", -5, 5)
+        bg:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Float\\TileBg")
+        local hover = tile:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetPoint("TOPLEFT", 5, -5)
+        hover:SetPoint("BOTTOMRIGHT", -5, 5)
+        hover:SetColorTexture(1, 1, 1, 0.06)
+
+        local picture = Letter:Preview(tile, key)
+        picture:SetPoint("CENTER", tile, "CENTER", 0, 24)
+
+        local over = CreateFrame("Frame", nil, tile)
+        over:SetAllPoints()
+        over:SetFrameLevel(tile:GetFrameLevel() + 20)
+        tile.rim = Brand.Rim(over, "tile", over)
+        local name = Letter.STYLE_LABELS[key] .. (key == "bordered" and " (default)" or "")
+        tile.label = Brand.FS(over, name, Brand.BODY_SEMIBOLD_FONT_PATH, 11, "OUTLINE",
+            Brand.DESC_COLOR[1], Brand.DESC_COLOR[2], Brand.DESC_COLOR[3])
+        tile.label:SetPoint("BOTTOM", over, "BOTTOM", 0, 9)
+
+        tile:SetScript("OnClick", function()
+            XalsXRDB.buttonStyle = key
+            Letter:ApplyStyle()
+            Mark()
+        end)
+        tiles[key] = tile
+    end
+    Mark()
+    return row, Mark
+end
+
 --------------------------------------------------------------------------------
 -- Floating Button panel: show/hide, scale, reset position, and the first
 -- test of the "Defaults" button pattern (2026-08-09) - resets just this
 -- panel's own settings, not the whole addon.
 --------------------------------------------------------------------------------
 local function BuildFloatingButtonPanel()
+    local letter = addonTable.LetterButton and addonTable.LetterButton.Supported
+        and addonTable.LetterButton.Supported() or false
     floatingPanel = CreateFrame("Frame")
     floatingPanel.name = "Floating Button"
 
     local title = PageTitle(floatingPanel, "Floating Button")
-    local intro = AddNote(floatingPanel, title, -10,
-        "The movable button near your character that shows your gathering professions, the Gather button, and (if enabled) the dungeon-waypoint shortcut.")
+    local intro = AddNote(floatingPanel, title, -10, letter
+        and "The movable letter near your character. It shows what you're tracking: M for Mining, H for Herbs, D for Dual."
+        or "The movable button near your character that shows your gathering professions, the Gather button, and (if enabled) the dungeon-waypoint shortcut.")
 
     CreateDefaultsButton(floatingPanel, "XALXR_RESET_FLOATING_DEFAULTS")
 
@@ -464,7 +570,8 @@ local function BuildFloatingButtonPanel()
     local helperHeader = AddSection(floatingPanel, div1, "Floating helper")
     local helperDesc, helperButtonCheck = AddToggle(floatingPanel, helperHeader, -10,
         "Show the floating helper button",
-        "Click it to start or stop a route, drag it anywhere to move it.",
+        letter and "Left-click it to switch tracking. Right-click it for your routes and the Gather Tally. Drag it anywhere to move it."
+            or "Click it to start or stop a route, drag it anywhere to move it.",
         function(self)
             if self:GetChecked() then
                 QuickButton:Show()
@@ -480,9 +587,25 @@ local function BuildFloatingButtonPanel()
 
     local div2 = AddDivider(floatingPanel, resetButtonPosBtn, -14)
 
+    if letter then
+        local styleHeader = AddSection(floatingPanel, div2, "Button style")
+        local styleRow, markStyle = AddStyleTiles(floatingPanel, styleHeader, -10)
+        floatingPanel.markStyle = markStyle
+        local styleHelp = AddNote(floatingPanel, styleRow, -10,
+            "Click one. Bordered puts a background behind the art so it stands out more.")
+        div2 = AddDivider(floatingPanel, styleHelp, -14)
+
+        local effectHeader = AddSection(floatingPanel, div2, "Route running effect")
+        local effectGrid, markEffect = AddEffectTiles(floatingPanel, effectHeader, -10)
+        floatingPanel.markEffect = markEffect
+        local effectHelp = AddNote(floatingPanel, effectGrid, -10,
+            "Click one. It plays around the letter while a route is running.")
+        div2 = AddDivider(floatingPanel, effectHelp, -14)
+    end
+
     local sizeHeader = AddSection(floatingPanel, div2, "Size")
     local scaleSlider = AddSlider(floatingPanel, sizeHeader, -10, "XalsXRHelperScaleSlider",
-        "Scale", 50, 150, 5,
+        "Scale", 50, 200, 5,
         function(v) return v .. "%" end,
         function(v)
             XalsXRDB.helperButtonScale = v / 100
@@ -506,7 +629,7 @@ local function BuildFloatingButtonPanel()
         end)
     floatingPanel.fadeCheck = fadeCheck
 
-    -- Places: its own little floating icon (Places.lua) with a list of nearest-place shortcuts.
+    -- Places: its own button (a tavern sign) opening a honeycomb of nearest-place shortcuts.
     local Places = addonTable.Places
     if Places and not Places.supported then Places = nil end -- WoW: Forever only
     local placesChecks = {}
@@ -515,11 +638,11 @@ local function BuildFloatingButtonPanel()
         local placesDiv = AddDivider(floatingPanel, fadeDesc, -14)
         local placesHeader = AddSection(floatingPanel, placesDiv, "Places button")
         local placesIntro = AddNote(floatingPanel, placesHeader, -10,
-            "A small separate icon. Click it for a list; pick a place and your arrow points at the nearest one on your continent. Positions are not verified in the game yet.")
+            "A tavern sign of its own. Click it and a honeycomb opens to its right; pick a place and your arrow points at the nearest one on your continent. Positions are not verified in the game yet.")
         local showDesc
         showDesc, placesShowCheck = AddToggle(floatingPanel, placesIntro, -10,
             "Show the Places button",
-            "Drag it anywhere to move it.",
+            "Drag it anywhere to move it. The left side of the screen leaves the honeycomb room to open.",
             function(self) Places:SetButtonShown(self:GetChecked() and true or false) end)
         local resetPlacesBtn = CreateButton(floatingPanel, showDesc, 0, -10, "Reset Places Position", 200, function()
             Places:ResetButtonPosition()
@@ -530,12 +653,14 @@ local function BuildFloatingButtonPanel()
             "If you have Shortest Path Forever, it plans the walking route (round mountains, through gates, flights and boats) and draws it, and our straight arrow stays off. Without it, or with this off, you get our straight arrow.",
             function(self) Places:SetUseRouter(self:GetChecked() and true or false) end)
         local listHeader = AddNote(floatingPanel, routerDesc, -14,
-            "Show these in the list:")
+            "Show these in the honeycomb:")
         local anchor = listHeader
         for _, cat in ipairs(Places.CATEGORIES) do
             local key = cat.key
             local desc, check = AddToggle(floatingPanel, anchor, -8, cat.label,
-                key == "prof" and "Alchemy, Blacksmithing, Cooking and the rest, one list." or "Nearest one on your continent.",
+                key == "prof" and "Alchemy, Blacksmithing, Cooking and the rest. The ones you have learned get a gold border."
+                    or key == "weapon" and "Shows the weapons your class can learn; pick one and it finds the nearest master who teaches it."
+                    or "Nearest one on your continent.",
                 function(self) Places:SetEnabled(key, self:GetChecked() and true or false) end)
             placesChecks[key] = check
             anchor = desc
@@ -635,20 +760,27 @@ local function BuildWaypointPanel()
 
     local div4 = AddDivider(waypointPanel, textScaleHelp, -14)
 
-    local trailHeader = AddSection(waypointPanel, div4, "Minimap trail line")
+    local trailHeader = AddSection(waypointPanel, div4, "Route line")
     local trailLineDesc, trailLineCheck = AddToggle(waypointPanel, trailHeader, -10,
-        "Show a trail line to your next stop",
-        "A thin line on your minimap that points straight from you to your next stop, on top of the usual arrow.",
+        "Show the whole route as a line",
+        "A line on your minimap and world map from you through every stop still ahead. It stops short of each one so the node stays uncovered.",
         function(self)
             XalsXRDB.showTrailLine = self:GetChecked() and true or false
         end)
     waypointPanel.trailLineCheck = trailLineCheck
+    local spfDesc, spfCheck = AddToggle(waypointPanel, trailLineDesc, -14,
+        "Walking route with Shortest Path Forever",
+        "Needs the free Shortest Path Forever addon. It draws the walking path through your whole route, round hills and walls.",
+        function(self)
+            addonTable.ShortestRoute:SetEnabled(self:GetChecked() and true or false)
+        end)
+    waypointPanel.spfCheck = spfCheck
 
     -- Sounds: one on/off switch and one pick-a-sound grid per moment. Clicking a
     -- sound in the grid selects it and plays it so you can hear it.
     local Sounds = addonTable.Sounds
     local soundControls = {}
-    local soundAnchor = AddDivider(waypointPanel, trailLineDesc, -14)
+    local soundAnchor = AddDivider(waypointPanel, spfDesc, -14)
     if Sounds and #Sounds.KEYS > 0 then
         local function AddSoundBlock(event, header, toggleLabel, toggleDesc)
             local sectionHeader = AddSection(waypointPanel, soundAnchor, header)
@@ -692,6 +824,7 @@ local function BuildWaypointPanel()
         scaleSlider:Sync(math.floor(((XalsXRDB and XalsXRDB.arrowScale) or 1) * 100 + 0.5))
         textScaleSlider:Sync(math.floor(((XalsXRDB and XalsXRDB.arrowTextScale) or 1) * 100 + 0.5))
         trailLineCheck:SetChecked(not (XalsXRDB and XalsXRDB.showTrailLine == false))
+        spfCheck:SetChecked(addonTable.ShortestRoute:IsEnabled())
     end
     waypointPanel:SetScript("OnShow", RefreshWaypointPanel)
     waypointPanel.Refresh = RefreshWaypointPanel
@@ -859,7 +992,7 @@ local function BuildDataPanel()
         function(v) XalsXRDB.duplicateDistanceYards = v end)
     dataPanel.dupSlider = dupSlider
     local dupHelp = AddNote(dataPanel, dupSlider, -16,
-        "How close two saved nodes need to be to count as the same one. If \"already recorded\" fires with no marker nearby, try lowering this.")
+        "How close two saved nodes need to be to count as the same one. If a new node near an old one isn't saved, try lowering this.")
 
     local div2 = AddDivider(dataPanel, dupHelp, -14)
 
@@ -952,8 +1085,11 @@ local function BuildGatherTallyPanel()
     gatherPanel.name = "Gather Tally"
 
     local title = PageTitle(gatherPanel, "Gather Tally")
-    local intro = AddNote(gatherPanel, title, -10,
-        "The live window that tallies what you gather. Open it with the Gather button on the floating helper, or /xxr haul.")
+    local letter = addonTable.LetterButton and addonTable.LetterButton.Supported
+        and addonTable.LetterButton.Supported() or false
+    local intro = AddNote(gatherPanel, title, -10, letter
+        and "The live window that tallies what you gather. Right-click the floating button and hit the bag, or type /xxr haul."
+        or "The live window that tallies what you gather. Open it with the Gather button on the floating helper, or /xxr haul.")
 
     local div1 = AddDivider(gatherPanel, intro, -14)
 
@@ -976,7 +1112,8 @@ local function BuildGatherTallyPanel()
     local timerHeader = AddSection(gatherPanel, divWindow, "Timers")
     local gatherTimerDesc, gatherTimerCheck = AddToggle(gatherPanel, timerHeader, -10,
         "Gather timer",
-        "Times the sessions you open with the Gather button. Off by default.",
+        letter and "Times the sessions you open from the floating button's bag. Off by default."
+            or "Times the sessions you open with the Gather button. Off by default.",
         function(self)
             XalsXRDB.haulGatherTimer = self:GetChecked() and true or false
             if addonTable.RunTracker and addonTable.RunTracker.Render then addonTable.RunTracker:Render() end
@@ -1045,7 +1182,7 @@ local function BuildNodeHighlightPanel()
     local highlightHeader = AddSection(nodeHighlightPanel, div1, "Highlight")
     local highlightDesc, highlightCheck = AddToggle(nodeHighlightPanel, highlightHeader, -10,
         "Highlight herbs and ore",
-        "On by default. This changes the game's interact-target settings; they are put back when you turn this off and when you log out.",
+        "On by default. Only glows what this character can gather: herbs with Herbalism, ore with Mining. This changes the game's interact-target settings; they are put back when you turn this off and when you log out.",
         function(self)
             NodeHighlight:SetEnabled(self:GetChecked() and true or false)
         end)
@@ -1351,7 +1488,7 @@ end
 -- Now skin colors (XalsSkins.lua): these are the very tables Skins.Apply fills in,
 -- so the original look's #9696d2 / #cc3036 live in BrandStyle.lua.
 local SIDEBAR_UNSELECTED_COLOR = Brand.TAB_COLOR
-local SIDEBAR_SELECTED_COLOR = Brand.TAB_SELECTED_COLOR
+local SIDEBAR_SELECTED_COLOR = Brand.BODY_COLOR -- light text on the selected tab's pill
 -- Which cell of Textures\TabIcons.tga (a 3x3 sheet, row by row) belongs to each tab.
 local TAB_ICON_INDEX = {
     General = 0, Floating = 1, Waypoint = 2, ["Map Markers"] = 3, ["Gather Tally"] = 4,
@@ -1409,7 +1546,7 @@ local function BuildStandaloneWindow()
     probe:SetText("")
     local TAB_W = math.max(116, math.ceil(widest + ICON_SPACE + 14)) -- 14px clear on the right
     local SIDEBAR_W = TAB_W + 16 -- tabs inset 8px on both sides
-    local FW, FH = 640 + (SIDEBAR_W - 132), 820
+    local FW, FH = 664 + (SIDEBAR_W - 132), 840 -- the 3D rims need the extra room
     local f = CreateFrame("Frame", "XalsXRStandaloneOptions", UIParent, "BackdropTemplate")
     tinsert(UISpecialFrames, "XalsXRStandaloneOptions") -- lets the Escape key close it, like any other UI panel
     f:SetSize(FW, FH)
@@ -1484,26 +1621,23 @@ local function BuildStandaloneWindow()
 
     -- Left-side tab list, matching the established sidebar-tabs convention.
     local sidebar = CreateFrame("Frame", nil, f)
-    sidebar:SetPoint("TOPLEFT", f, "TOPLEFT", Brand.SAFE_MARGIN, -108)
+    sidebar:SetPoint("TOPLEFT", f, "TOPLEFT", Brand.SAFE_MARGIN, -126)
     sidebar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", Brand.SAFE_MARGIN, Brand.SAFE_MARGIN)
     sidebar:SetWidth(SIDEBAR_W)
 
     -- Sidebar/content divider - NOT the header divider, so it stays on the
     -- muted Brand.DIVIDER_COLOR tone (2026-09-20), not orange.
-    local vDivider = f:CreateTexture(nil, "ARTWORK")
-    vDivider:SetWidth(Brand.LINE_THICKNESS)
-    vDivider:SetColorTexture(Brand.DIVIDER_COLOR[1], Brand.DIVIDER_COLOR[2], Brand.DIVIDER_COLOR[3], 1)
-    vDivider:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", 10, 0)
-    vDivider:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMRIGHT", 10, 0)
-
+    local vDivider = Brand.VBar(f, 10)
+    vDivider:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", 6, 0)
+    vDivider:SetPoint("BOTTOMLEFT", sidebar, "BOTTOMRIGHT", 6, 0)
     -- Scrollable content area (see SizeStandaloneContent) - the scroll frame
     -- fills the space the content frame used to, and the content frame is
     -- its scroll child, fixed to the visible width so every page's RIGHT
     -- margin anchors resolve exactly as they did before.
-    local contentViewW = FW - Brand.SAFE_MARGIN - SIDEBAR_W - 10 - Brand.LINE_THICKNESS - 12 - Brand.SAFE_MARGIN
+    local contentViewW = FW - Brand.SAFE_MARGIN - SIDEBAR_W - 6 - 10 - 18 - Brand.SAFE_MARGIN - 10
     standaloneScroll = CreateFrame("ScrollFrame", nil, f)
-    standaloneScroll:SetPoint("TOPLEFT", vDivider, "TOPRIGHT", 12, 0)
-    standaloneScroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -Brand.SAFE_MARGIN, Brand.SAFE_MARGIN)
+    standaloneScroll:SetPoint("TOPLEFT", vDivider, "TOPRIGHT", 18, 0)
+    standaloneScroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -Brand.SAFE_MARGIN - 10, Brand.SAFE_MARGIN + 10)
 
     -- The content area's own background, a shade apart from the window and
     -- sidebar (a skin color; identical to the window in the original look).
@@ -1524,23 +1658,8 @@ local function BuildStandaloneWindow()
     contour:SetVertexColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3],
         Brand.IS_LIGHT and 0.22 or 0.14)
 
-    -- Small corner brackets on the content area, in the accent color: two straight
-    -- lines per corner, so a framed look without a heavy box.
-    local function CornerTick(point, dx, dy)
-        local across = f:CreateTexture(nil, "ARTWORK", nil, 3)
-        across:SetSize(16, 2)
-        across:SetPoint(point, contentBg, point, dx, dy)
-        across:SetColorTexture(Brand.ACCENT[1], Brand.ACCENT[2], Brand.ACCENT[3], 1)
-        local down = f:CreateTexture(nil, "ARTWORK", nil, 3)
-        down:SetSize(2, 16)
-        down:SetPoint(point, contentBg, point, dx, dy)
-        down:SetColorTexture(Brand.ACCENT[1], Brand.ACCENT[2], Brand.ACCENT[3], 1)
-    end
-    CornerTick("TOPLEFT", 3, -3)
-    CornerTick("TOPRIGHT", -3, -3)
-    CornerTick("BOTTOMLEFT", 3, 3)
-    CornerTick("BOTTOMRIGHT", -3, 3)
-
+    -- A raised 3D frame round the content area.
+    Brand.Rim(f, "inner", contentBg, 6)
     standaloneScroll:EnableMouseWheel(true)
     standaloneScroll:SetScript("OnMouseWheel", function(self, delta)
         local range = self:GetVerticalScrollRange()
@@ -1585,6 +1704,7 @@ local function BuildStandaloneWindow()
     local anchorTab = nil
     for i, entry in ipairs(standalonePanels) do
         local tab = Brand.MakeButton(sidebar, entry.label, TAB_W, 24, function() ShowStandaloneTab(i) end)
+        tab:SetPlain(true) -- pill only on the selected (or hovered) tab
         -- Restores the sidebar-specific color after a hover, since
         -- MakeButton's own OnLeave (already wired via SetScript inside
         -- MakeButton) would otherwise reset the label to white/orange.
@@ -1944,6 +2064,7 @@ function SettingsPanel:ApplySkinLive(key)
     -- The other Routes windows take the new colors right away too.
     if addonTable.RunTracker and addonTable.RunTracker.ApplySkin then addonTable.RunTracker:ApplySkin() end
     if addonTable.QuickButton and addonTable.QuickButton.ApplySkin then addonTable.QuickButton:ApplySkin() end
+    if addonTable.Places and addonTable.Places.Redraw then addonTable.Places:Redraw() end
 end
 
 function SettingsPanel:Open()
