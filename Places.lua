@@ -1,9 +1,9 @@
 -- Places.lua
 -- Xal's Xpedited Routes
 --
--- "Go to the nearest ..." for places you keep needing: forge, anvil, cooking fire, mailbox,
--- innkeeper, flight master, bank, auction house, repair vendor, your class trainer and the
--- profession trainers. A small floating icon of its own opens a list; picking a place points
+-- "Go to the nearest ..." for places you keep needing: forge, anvil, cooking fire, mailbox, stable master,
+-- innkeeper, flight master, bank, auction house, repair vendor, weapon master, your class trainer and the
+-- profession trainers. A tavern sign of its own opens a honeycomb (PlacesComb.lua); picking a place points
 -- your arrow at the nearest one in the zone you're standing in, the same way the Xperimental
 -- dungeon waypoint does (Blizzard's map pin when the client has it, TomTom when its sync is
 -- on, otherwise our own arrow).
@@ -13,8 +13,8 @@
 -- is found (not just in your zone), and a place that belongs to the other faction is skipped.
 --
 -- All settings live in one saved table, XalsXRDB.places:
---   hide = true        the floating icon is hidden
---   pos = {point,x,y}  where the icon sits
+--   hide = true        the button is hidden
+--   pos = {point,x,y}  where the button sits
 --   off = { [key]=true }  categories switched off (everything is on by default)
 local addonName, addonTable = ...
 local Places = {}
@@ -24,7 +24,7 @@ local Helpers = addonTable.Helpers
 local Engine = addonTable.Engine
 
 -- WoW: Forever only: the position data covers Classic zones, and the rest of this module
--- (the icon, its settings, /xxr go) stays off everywhere else.
+-- (the button, its settings, /xxr go) stays off everywhere else.
 Places.supported = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
 
 -- The categories, in menu order. kind is the key in PlacesData.lua ("class" and "prof" are
@@ -39,6 +39,8 @@ Places.CATEGORIES = {
     { key = "bank",    label = "Bank",              kind = "bank" },
     { key = "auction", label = "Auction house",     kind = "auction" },
     { key = "repair",  label = "Repair vendor",     kind = "repair" },
+    { key = "stable",  label = "Stable master",     kind = "stable" },
+    { key = "weapon",  label = "Weapon master" },
     { key = "class",   label = "Class trainer" },
     { key = "prof",    label = "Profession trainer" },
 }
@@ -46,6 +48,26 @@ Places.CATEGORIES = {
 Places.PROFESSIONS = {
     "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid",
     "Fishing", "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring",
+}
+
+-- The weapon skills the weapon masters teach (each master teaches a different set, so you pick
+-- the skill and get the nearest master who teaches it). key is the end of the PlacesData kind
+-- ("weapon_<key>"); words are extra names /xxr go understands.
+Places.WEAPONS = {
+    { key = "Bows",      label = "Bows",              words = { "bows", "bow" } },
+    { key = "Crossbows", label = "Crossbows",         words = { "crossbows", "crossbow" } },
+    { key = "Daggers",   label = "Daggers",           words = { "daggers", "dagger" } },
+    { key = "Fist",      label = "Fist Weapons",      words = { "fistweapons", "fist" } },
+    { key = "Guns",      label = "Guns",              words = { "guns", "gun" } },
+    { key = "Axes1H",    label = "One-Handed Axes",   words = { "onehandedaxes", "1haxes", "1haxe" } },
+    { key = "Maces1H",   label = "One-Handed Maces",  words = { "onehandedmaces", "1hmaces", "1hmace" } },
+    { key = "Swords1H",  label = "One-Handed Swords", words = { "onehandedswords", "1hswords", "1hsword" } },
+    { key = "Polearms",  label = "Polearms",          words = { "polearms", "polearm" } },
+    { key = "Staves",    label = "Staves",            words = { "staves", "staff" } },
+    { key = "Thrown",    label = "Thrown",            words = { "thrown" } },
+    { key = "Axes2H",    label = "Two-Handed Axes",   words = { "twohandedaxes", "2haxes", "2haxe" } },
+    { key = "Maces2H",   label = "Two-Handed Maces",  words = { "twohandedmaces", "2hmaces", "2hmace" } },
+    { key = "Swords2H",  label = "Two-Handed Swords", words = { "twohandedswords", "2hswords", "2hsword" } },
 }
 
 -- Words the /xxr go command understands, mapped to a category key.
@@ -58,7 +80,25 @@ local WORDS = {
     bank = "bank", banker = "bank",
     auction = "auction", ah = "auction", auctioneer = "auction",
     repair = "repair", class = "class", trainer = "class",
+    stable = "stable", stables = "stable", stablemaster = "stable",
+    weapon = "weapon", weapons = "weapon", weaponmaster = "weapon", weaponmasters = "weapon", weaponskill = "weapon",
 }
+
+local function Squash(text)
+    return (text or ""):lower():gsub("[%s%-]+", "")
+end
+
+-- The weapon skill a typed word names (for example "daggers" or "two-handed swords"), or nil.
+local function WeaponByWord(text)
+    local word = Squash(text)
+    for _, w in ipairs(Places.WEAPONS) do
+        if Squash(w.label) == word then return w end
+        for _, alias in ipairs(w.words) do
+            if alias == word then return w end
+        end
+    end
+    return nil
+end
 
 local function Say(text)
     print("|cff00ccffXal's XR:|r " .. text)
@@ -83,6 +123,7 @@ function Places:SetEnabled(key, on)
     if not s then return end
     s.off = s.off or {}
     s.off[key] = (not on) or nil
+    if self.Redraw then self:Redraw() end
 end
 
 function Places:ButtonShown()
@@ -95,7 +136,7 @@ function Places:SetButtonShown(on)
     if not s then return end
     s.hide = (not on) or nil
     if self.button then
-        if on then self.button:Show() else self.button:Hide(); if self.menu then self.menu:Hide() end end
+        self.button:SetShown(on and true or false) -- the honeycomb goes with it
     elseif on then
         self:Init()
     end
@@ -281,7 +322,14 @@ end
 
 -- Goes to the nearest place of a category (profession is only used by "prof").
 function Places:GoToCategory(key, profession)
-    if key == "class" then
+    if key == "weapon" then
+        -- here "profession" carries the weapon skill (a WEAPONS entry)
+        if type(profession) ~= "table" then
+            Say("Say which weapon, for example /xxr go daggers or /xxr go weapon two-handed swords.")
+            return false
+        end
+        return self:GoToKind("weapon_" .. profession.key, profession.label .. " weapon master")
+    elseif key == "class" then
         local token = select(2, UnitClass("player"))
         if not token then Say("Couldn't tell your class.") return false end
         return self:GoToKind("class_" .. token, "Class trainer")
@@ -305,9 +353,13 @@ function Places:GoByWord(text)
     end
     text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" then
-        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, class, or a profession (for example /xxr go mining).")
+        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, stable, weapon, class, or a profession (for example /xxr go mining).")
         return false
     end
+    -- "weapon daggers" / "weapon master daggers": the weapon words after the category word
+    local rest = text:match("^weapon%s*masters?%s+(.+)$") or text:match("^weapons?%s+(.+)$")
+    local weapon = WeaponByWord(rest or text)
+    if weapon then return self:GoToCategory("weapon", weapon) end
     local key = WORDS[text:gsub("%s+", "")]
     if key then return self:GoToCategory(key) end
     for _, name in ipairs(self.PROFESSIONS) do
@@ -315,180 +367,11 @@ function Places:GoByWord(text)
             return self:GoToCategory("prof", name)
         end
     end
-    Say("I don't know \"" .. text .. "\". Try forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, class, or a profession.")
+    Say("I don't know \"" .. text .. "\". Try forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, stable, weapon, class, or a profession.")
     return false
 end
 
---------------------------------------------------------------------------------
--- The floating icon and its list
---------------------------------------------------------------------------------
-local BUTTON_SIZE = 36
-local ROW_H = 18
-local MENU_W = 190
-
-local function Template()
-    return BackdropTemplateMixin and "BackdropTemplate" or nil
-end
-
-local function BuildMenu()
-    local menu = CreateFrame("Frame", "XalsXRPlacesMenu", UIParent, Template())
-    menu:SetFrameStrata("DIALOG")
-    menu:SetClampedToScreen(true)
-    menu:EnableMouse(true)
-    menu:Hide()
-    if menu.SetBackdrop then
-        menu:SetBackdrop({
-            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-        menu:SetBackdropColor(0, 0, 0, 0.95)
-        menu:SetBackdropBorderColor(0.25, 0.55, 0.75, 1)
-    end
-    menu.header = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    menu.header:SetPoint("TOPLEFT", 8, -8)
-    menu.header:SetText("|cff00ccffGo to the nearest:|r")
-    menu.rows = {}
-    if UISpecialFrames then table.insert(UISpecialFrames, "XalsXRPlacesMenu") end
-    return menu
-end
-
-local function Row(menu, index)
-    local row = menu.rows[index]
-    if row then return row end
-    row = CreateFrame("Button", nil, menu)
-    row:SetSize(MENU_W - 16, ROW_H)
-    row.fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.fs:SetPoint("LEFT", 2, 0)
-    row:SetScript("OnEnter", function(self) self.fs:SetTextColor(1, 0.82, 0) end)
-    row:SetScript("OnLeave", function(self) self.fs:SetTextColor(1, 1, 1) end)
-    menu.rows[index] = row
-    return row
-end
-
--- Rebuilds the list from the current switches (cheap: a dozen rows).
-function Places:FillMenu()
-    local menu = self.menu
-    if not menu then return end
-    for _, row in ipairs(menu.rows) do row:Hide() end
-
-    local index, y = 0, -8 - ROW_H
-    local function Add(text, indent, onClick)
-        index = index + 1
-        local row = Row(menu, index)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 8 + (indent or 0), y)
-        row:SetWidth(MENU_W - 16 - (indent or 0))
-        row.fs:SetText(text)
-        row.fs:SetTextColor(1, 1, 1)
-        row:SetScript("OnClick", onClick)
-        row:Show()
-        y = y - ROW_H
-    end
-
-    for _, cat in ipairs(self.CATEGORIES) do
-        if self:IsEnabled(cat.key) then
-            if cat.key == "prof" then
-                Add((menu.profOpen and "- " or "+ ") .. cat.label, 0, function()
-                    menu.profOpen = not menu.profOpen
-                    self:FillMenu()
-                end)
-                if menu.profOpen then
-                    for _, name in ipairs(self.PROFESSIONS) do
-                        Add(name, 12, function()
-                            self:GoToCategory("prof", name)
-                            menu:Hide()
-                        end)
-                    end
-                end
-            else
-                Add(cat.label, 0, function()
-                    self:GoToCategory(cat.key)
-                    menu:Hide()
-                end)
-            end
-        end
-    end
-    if index == 0 then
-        Add("|cff888888Nothing switched on|r", 0, function() menu:Hide() end)
-    end
-    menu:SetSize(MENU_W, 8 + ROW_H + index * ROW_H + 6)
-end
-
-local function SavePosition(button)
-    local s = Saved()
-    if not s then return end
-    local point, _, _, x, y = button:GetPoint()
-    if Helpers.IsValidPoint({ point = point, x = x, y = y }) then
-        s.pos = { point = point, x = x, y = y }
-    end
-end
-
-local DEFAULT_POS = { point = "CENTER", x = 140, y = 120 }
-
-function Places:ResetButtonPosition()
-    local s = Saved()
-    if s then s.pos = nil end
-    if self.button then
-        self.button:ClearAllPoints()
-        self.button:SetPoint(DEFAULT_POS.point, UIParent, DEFAULT_POS.point, DEFAULT_POS.x, DEFAULT_POS.y)
-    end
-end
-
-function Places:Init()
-    if not self.supported or self.button or not XalsXRDB then return end
-    if not self:ButtonShown() then return end
-
-    local button = CreateFrame("Button", "XalsXRPlacesButton", UIParent)
-    button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-    button:SetMovable(true)
-    button:SetClampedToScreen(true)
-    button:EnableMouse(true)
-    button:RegisterForClicks("LeftButtonUp")
-    button:RegisterForDrag("LeftButton")
-
-    local s = Saved()
-    local pos = Helpers.SanitizePoint(s and s.pos, DEFAULT_POS)
-    button:ClearAllPoints()
-    button:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
-
-    local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetAllPoints()
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01")
-    local hl = button:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.25)
-
-    button:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    button:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        SavePosition(self)
-    end)
-    button:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("|cff00ccffXal's XR: Places|r")
-        GameTooltip:AddLine("|cff00ff00Click|r: Point your arrow at the nearest forge, mailbox, trainer and more.")
-        GameTooltip:AddLine("|cff888888Drag|r: Move this")
-        GameTooltip:Show()
-    end)
-    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    button:SetScript("OnClick", function(self)
-        if not Places.menu then Places.menu = BuildMenu() end
-        local menu = Places.menu
-        if menu:IsShown() then
-            menu:Hide()
-        else
-            Places:FillMenu()
-            menu:ClearAllPoints()
-            menu:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
-            menu:Show()
-        end
-    end)
-
-    self.button = button
-end
-
+-- The button and its honeycomb are in PlacesComb.lua.
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
