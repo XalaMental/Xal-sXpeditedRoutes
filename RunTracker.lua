@@ -785,7 +785,9 @@ function RunTracker:ShowHaulCommand()
     if self.active or next(self.tally) ~= nil then
         self:ShowWindow()
     else
-        print("|cff00ccffXal's XR:|r Nothing tracked yet - hit the Gather button or start a route.")
+        local letter = addonTable.LetterButton and addonTable.LetterButton.Supported and addonTable.LetterButton.Supported()
+        print("|cff00ccffXal's XR:|r Nothing tracked yet - "
+            .. (letter and "right-click the floating button and hit the bag" or "hit the Gather button") .. ", or start a route.")
     end
 end
 
