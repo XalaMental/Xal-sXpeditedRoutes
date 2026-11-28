@@ -27,15 +27,20 @@ local Brand = addonTable.BrandStyle
 -- ── Update this block every release to match CHANGELOG.md ──────
 -- (no "version" field here on purpose - see note above)
 W.WHATS_NEW = {
-    date = "November 15, 2026",
+    date = "November 27, 2026",
     intro = "",
     sections = {
         { heading = "New", items = {
-            "Places button (WoW: Forever): a small separate icon. Pick a forge, anvil, cooking fire, mailbox, inn, flight master, bank, auction house, repair vendor or a trainer, and your arrow points at the nearest one on your continent. Turn any of them off on the Floating page.",
-            "Shortest Path Forever (optional): if you have it, it plans the walking route to a place and draws it.",
-            "Eleven marker styles: Ring, Bullseye, Crosshair, Dotted ring, Brackets, Diamond, Sparkle, Hex gem and Pin join Hollow X and Hollow star. Pick one on the Map Markers page; the Gather button follows it.",
-            "On Forever the markers now use the addon's own map layer, so HereBeDragons isn't needed there.",
-            "/xxr go <place> and /xxr maplayer.",
+            "New floating button (WoW: Forever): one letter, M, H or D. Left-click switches tracking; right-click pops out your routes and the Gather Tally. Pick Bordered or Free floating, and one of six effects, on the Floating Button page.",
+            "New Places button (WoW: Forever): a tavern sign that opens a honeycomb to its right, so park it on the left of your screen. Adds stable masters and weapon masters; your learned professions have a gold border.",
+            "Your whole route is drawn as a line on the minimap and world map. With Shortest Path Forever installed it also draws the walking path.",
+            "Tracking (WoW: Forever): turn herb or ore tracking back on after a death, or let Dual switch between the two.",
+            "A new raised look for the settings windows, with pill switches.",
+        } },
+        { heading = "Fixed", items = {
+            "The floating button stays off the screen on a character with no gathering profession.",
+            "The node glow only lights up what your character can gather (WoW: Forever).",
+            "No more chat message each time you gather a node you already have.",
         } },
     },
 }
@@ -138,7 +143,7 @@ local function BuildFrame(installedVersion)
         sectionTitle:SetTextColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
         y = y + 26
         Brand.DrawDivider(f, 30, y, FW - 60)
-        y = y + 12
+        y = y + 18 -- the 3D divider is 10 tall
 
         for _, item in ipairs(section.items or {}) do
             local bullet = Brand.FS(f, "-  " .. item, Brand.BODY_FONT_PATH, 13, "",
