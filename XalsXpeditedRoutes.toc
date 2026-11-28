@@ -20,6 +20,7 @@ libs\LibDBIcon\LibDBIcon-1.0.lua
 Bootstrap.lua
 BrandStyle.lua
 XalsSkins.lua
+Xals3D.lua
 WhatsNew.lua
 Helpers.lua
 Engine.lua
@@ -29,8 +30,12 @@ NodeLogger.lua
 Sounds.lua
 PathPlanner.lua
 Beacon.lua
+RouteLine.lua
+ShortestRoute.lua
 DungeonBeacon.lua
 MarkerRenderer.lua
+RouteEffects.lua
+LetterButton.lua
 QuickButton.lua
 Markers.lua
 TomTomBridge.lua
@@ -39,10 +44,12 @@ RunTracker.lua
 DungeonNav.lua
 PlacesData.lua
 Places.lua
+PlacesComb.lua
 MinimapButton.lua
 NodeHighlight.lua
 ForeverNodeData.lua
 ForeverImport.lua
 Sync.lua
 LiveScan.lua
+TrackingRestore.lua
 ChatCommands.lua
