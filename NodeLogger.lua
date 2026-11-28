@@ -43,8 +43,7 @@ local function SaveNode(uiMapID, x, y, gatherType)
         if addonTable.Markers.UpdatePins then
             addonTable.Markers:UpdatePins()
         end
-        print("|cffff9900Xal's XR:|r This node is already recorded - its position was fine-tuned.")
-        return
+        return -- silently: only a brand-new node is worth a chat message
     end
 
     local newNode = { x = x, y = y, type = gatherType, lastGathered = time() }
@@ -108,7 +107,7 @@ local NON_MAP_KEYS = {
     nodeHighlightQuest = true, nodeHighlightChest = true, nodeHighlightContainers = true,
     foreverDataImported = true, shareEnabled = true,
     liveScanEnabled = true, liveScanTimer = true, liveScanTimerSeconds = true, liveScanDistance = true,
-    liveScanDistanceYards = true, liveScanDim = true, liveScanArrow = true, liveArrowPosition = true, liveScanRare = true, liveScanRoute = true, liveScanAfterEvents = true, skin = true,
+    liveScanDistanceYards = true, liveScanDim = true, liveScanArrow = true, liveArrowPosition = true, liveScanRare = true, liveScanRoute = true, liveScanAfterEvents = true, skin = true, routeEffect = true, spfRoute = true, buttonStyle = true,
 }
 
 function NodeLogger.RemoveDuplicates()
