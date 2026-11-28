@@ -1,5 +1,9 @@
 package-as: XalsXpeditedRoutes
 
+# Shown on CurseForge as optional: it draws the walking path through a whole route.
+optional-dependencies:
+  - shortest-path-forever
+
 # Files/folders in the repo that shouldn't end up inside the distributed addon
 # zip - players don't need CI config or git's own housekeeping files.
 ignore:
