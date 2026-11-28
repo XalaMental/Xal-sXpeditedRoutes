@@ -52,7 +52,7 @@ local EXCLUDED_KEYS = {
     nodeHighlightQuest = true, nodeHighlightChest = true, nodeHighlightContainers = true,
     foreverDataImported = true, shareEnabled = true,
     liveScanEnabled = true, liveScanTimer = true, liveScanTimerSeconds = true, liveScanDistance = true,
-    liveScanDistanceYards = true, liveScanDim = true, liveScanArrow = true, liveArrowPosition = true, liveScanRare = true, liveScanRoute = true, liveScanAfterEvents = true, skin = true,
+    liveScanDistanceYards = true, liveScanDim = true, liveScanArrow = true, liveArrowPosition = true, liveScanRare = true, liveScanRoute = true, liveScanAfterEvents = true, skin = true, routeEffect = true, spfRoute = true, buttonStyle = true,
 }
 
 SlashCmdList["XALMORASXR"] = function(msg)
@@ -306,7 +306,7 @@ SlashCmdList["XALMORASXR"] = function(msg)
         print("  |cff00ff00/xxr glow|r - Toggles the colored glow behind markers.")
         print("  |cff00ff00/xxr proximity <20-500>|r - Sets the distance (yards) at which markers hide - always on.")
         print("  |cff00ff00/xxr maplayer|r - Shows which map layer is running and how many marker pins it holds.")
-        print("  |cff00ff00/xxr go <place>|r - Points your arrow at the nearest forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, class trainer or a profession's trainer on your continent.")
+        print("  |cff00ff00/xxr go <place>|r - Points your arrow at the nearest forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, a weapon master (for example /xxr go daggers), class trainer or a profession's trainer on your continent.")
         print("  |cff00ff00/xxr sound|r - Plays the arrival, new-node and finish sounds and shows what each is set to.")
         print("  |cff00ff00/xxr dupdistance <5-50>|r - Sets how close two nodes must be to count as the same one.")
         print("  |cff00ff00/xxr freshness <0-60>|r - Skips nodes gathered within this many minutes when building a route (0 = off).")
@@ -316,7 +316,9 @@ SlashCmdList["XALMORASXR"] = function(msg)
         print("  |cff00ff00/xxr arrowprogress|r - Toggles green/red arrow coloring based on whether you're closing in.")
         print("  |cff00ff00/xxr button|r - Shows or hides the floating helper button.")
         print("  |cff00ff00/xxr button reset|r - Resets the helper button to its default position.")
-        print("  |cff00ff00/xxr haul|r - Opens the Gather Tally window (also on the Gather button).")
+        local letter = addonTable.LetterButton and addonTable.LetterButton.Supported and addonTable.LetterButton.Supported()
+        print("  |cff00ff00/xxr haul|r - Opens the Gather Tally window (also "
+            .. (letter and "the bag on the floating button" or "on the Gather button") .. ").")
         print("  |cff00ff00/xxr haul on|r / |cff00ff00off|r - Toggles the live Gather Tally during routes (also in Options).")
         print("  |cff00ff00/xxr dungeon|r - |cff888888(Xperimental)|r Waypoints to a Season 2 dungeon entrance. Type it for the list.")
         print("  |cff00ff00/xxr options|r - Opens the settings panel.")
