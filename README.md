@@ -16,9 +16,9 @@ Works on Retail, WoW: Forever, MoP Classic and Classic Era. Lumberjacking is Ret
 
 *   **Automatic recording** of every herb, ore and lumber node you gather, saved to your own `SavedVariables`. Re-gathering a saved node nudges its marker onto the real spot.
 *   **Route optimization:** a greedy nearest-first route improved with a 2-opt pass, using real distances in yards when HereBeDragons is installed. Nearby nodes group into one stop.
-*   **Compass and trail line:** a movable arrow with the distance to your next stop, auto-advance, skip, and a line on the minimap pointing at your next stop.
+*   **Compass and route line:** a movable arrow with the distance to your next stop, auto-advance and skip, plus your whole route drawn as a line on the minimap and the world map. The line stops short of each stop so the node stays uncovered. With Shortest Path Forever installed, it also draws the walking path through the route.
 *   **Map and minimap markers:** eleven styles (Hollow X, Hollow star, Ring, Bullseye, Crosshair, Dotted ring, Brackets, Diamond, Sparkle, Hex gem, Pin), each with an open middle so the game's own node dot still shows, adjustable size and opacity, with your route target marked. The Gather button follows the style you pick. Markers for node types your character can't gather are hidden.
-*   **Floating helper button:** one click starts or updates a route; Mining, Herbalism and Lumberjacking each get an icon and combine into one route.
+*   **Floating helper button:** a movable button for your routes and the Gather Tally. It stays off the screen on a character with no gathering profession. WoW: Forever has its own letter button, described below.
 *   **Gather Tally:** a live window tallying what you gather on a run, with optional timers.
 *   **TomTom hand-off:** if TomTom is installed its arrow follows your route (on by default when TomTom is present).
 *   **Dungeon Nav (Xperimental):** waypoints to Season 2 Mythic+ entrances, with portal routing through Silvermoon for three of them.
@@ -28,10 +28,12 @@ Works on Retail, WoW: Forever, MoP Classic and Classic Era. Lumberjacking is Ret
 
 ### WoW: Forever
 
-*   **Node Highlight:** the herb or ore the game has picked for your Interact key glows as you approach (green for herbs, orange for ore), and quest objects and chests glow too, in violet-blue. Nine looks: Fire, Beam, Pulse, Sparkle, Spotlight, Rune Circle, Storm Cloud, Target Lock, Halo and Rays. Only the one object in front of you glows - that's the game's limit - and it reaches about 15 yards.
+*   **Letter button:** one letter that shows what you're tracking - M for Mining (crystals), H for Herbs (vines), D for Dual (both). Left-click switches tracking. Right-click pops out round buttons: the mining route and the herb route, each with the zone's node count, and the Gather Tally. Two styles (Bordered, the default, or Free floating) and six effects that play while a route is running: Orbiting pieces, Racing light, Spinning compass, Heartbeat glow, Twinkling sparks and Pulse rings.
+*   **Gathering tracking (both off by default):** turn Find Herbs or Find Minerals back on after a death, or let Dual switch between the two every few seconds (2 to 30). Dual waits while you're in combat, casting, looting or on a flight.
+*   **Node Highlight:** the herb or ore the game has picked for your Interact key glows as you approach (green for herbs, orange for ore) if your character has the profession for it, and quest objects and chests glow too, in violet-blue. Nine looks: Fire, Beam, Pulse, Sparkle, Spotlight, Rune Circle, Storm Cloud, Target Lock, Halo and Rays. Only the one object in front of you glows - that's the game's limit - and it reaches about 15 yards.
 *   **Live node scan (off by default) - not working right now:** it was built to find which of your saved herb and ore nodes are really there by asking the game's own minimap dots. Blizzard's November 2026 WoW Forever update stopped addons from reading those dots, so the scan can't see any live nodes. It stays in, with a note on the Live Nodes page, until a workaround is found. Live nodes no longer glow or pulse.
 *   **Route from live nodes:** after a scan, a route through the live nodes, nearest first. This depends on the scan, so it's on hold with it.
-*   **Places button:** a small separate icon with a list of places - forge, anvil, cooking fire, mailbox, inn, flight master, bank, auction house, repair vendor, class trainer and each profession's trainer. Pick one and your arrow points at the nearest one on your continent. Each kind can be switched off on the Floating page. With Shortest Path Forever installed it plans and draws the walking route; without it the game's own waypoint, TomTom or the dungeon compass is used. Positions come from about 48 Classic zones and may not be perfect yet.
+*   **Places button:** a tavern sign that opens a honeycomb to its right (park it on the left side of your screen) - forge, anvil, cooking fire, mailbox, inn, flight master, stable master, bank, auction house, repair vendor, weapon master, class trainer and each profession's trainer. Pick one and your arrow points at the nearest one on your continent. Weapon master shows only the weapons your class can learn; your learned professions get a gold border. Each kind can be switched off on the Floating Button page. With Shortest Path Forever installed it plans and draws the walking route; without it the game's own waypoint, TomTom or the dungeon compass is used. Positions come from about 52 Classic zones and may not be perfect yet.
 *   **Own map layer:** markers on the minimap and world map are drawn by the addon itself on Forever, so HereBeDragons isn't needed there.
 *   **Arrival sound:** an optional sound when you get to a herb or ore, once its glow is fully up. Forever only, since it uses the Node Highlight.
 *   **Built-in Classic nodes:** about 22,600 herb and ore nodes across 46 Classic zones are added the first time you log in on Forever. They never replace or remove your own.
@@ -40,9 +42,9 @@ Works on Retail, WoW: Forever, MoP Classic and Classic Era. Lumberjacking is Ret
 
 Open them with `/xxr options`, the minimap button, or Escape -> Options -> AddOns -> Xal's Xpedited Routes. The window has a sidebar with these pages:
 
-*   **General** - the skin, minimap button, Lumberjacking (Retail), auto-advance distance
-*   **Floating** - the helper button, and (Forever) the Places button with a switch for each kind of place
-*   **Waypoint** - compass arrow style, scale, progress coloring, trail line, the arrival (Forever), new-node and finish sounds
+*   **General** - the skin, minimap button, Lumberjacking (Retail), auto-advance distance, (Forever) gathering tracking
+*   **Floating Button** - the helper button and its size, (Forever) its style and route effect, and the Places button with a switch for each kind of place
+*   **Waypoint** - compass arrow style, scale, progress coloring, the route line, the Shortest Path Forever walking route, the arrival (Forever), new-node and finish sounds
 *   **Map Markers** - switches to show or hide the markers on the minimap and on the world map, marker style, size, opacity, glow, the distance at which markers hide when you're close (15 yards by default; on Forever they dim there instead of disappearing)
 *   **Gather Tally** - the live window and timers, the dungeon button
 *   **Node Highlight** (Forever) - on/off, quest and chest glows, look, range
@@ -60,7 +62,11 @@ The game never tells an addon where its Find Herbs / Find Minerals dots are, but
 
 ## Floating helper button
 
-Recording new gathers is always on, no matter what this button is doing; it only controls navigation. It adapts to your character: one icon per gathering type you can use, each drawn in your chosen marker style. Click an icon to start or update a route with that type, click a lit icon to remove it, light several for one combined route. A route built from live nodes isn't "on" for any type, so clicking an icon starts a normal route. Drag it anywhere; `/xxr button` shows or hides it and `/xxr button reset` puts it back.
+Recording new gathers is always on, no matter what this button is doing. A character with no gathering profession doesn't see the button at all. Drag it anywhere; `/xxr button` shows or hides it and `/xxr button reset` puts it back. Its size goes from 50% to 200%.
+
+**WoW: Forever:** left-click the letter to switch tracking (M, H, D). Right-click it for the round buttons: mining route, herb route and the Gather Tally.
+
+**Other versions:** one icon per gathering type you can use, each drawn in your chosen marker style. Click an icon to start or update a route with that type, click a lit icon to remove it, light several for one combined route. A route built from live nodes isn't "on" for any type, so clicking an icon starts a normal route.
 
 ## Compass
 
@@ -85,7 +91,7 @@ Use `/xxr` or `/xalmoras`:
 *   `/xxr route`, `/xxr route stop`, `/xxr route skip`
 *   `/xxr haul` - open the Gather Tally
 *   `/xxr scan` - run a live node scan (Forever; not working right now, see above); `/xxr scan debug` prints what each check found
-*   `/xxr go <place>` - point your arrow at the nearest forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, class trainer or a profession's trainer (Forever); `/xxr forge` is a shortcut
+*   `/xxr go <place>` - point your arrow at the nearest forge, anvil, fire, mailbox, inn, flight, stable, bank, auction, repair, weapon master (for example `/xxr go daggers`), class trainer or a profession's trainer (Forever); `/xxr forge` is a shortcut
 *   `/xxr maplayer` - show which map layer is running and how many markers it holds
 *   `/xxr sound` - play the arrival, new-node and finish sounds and show what each is set to
 *   `/xxr share` - show node sharing status
@@ -110,13 +116,14 @@ All Rights Reserved. The addon code and custom art are covered by the first sect
 
 Modules load in this order (see the `.toc` files):
 
-*   `Bootstrap.lua` - namespace; `BrandStyle.lua` and `XalsSkins.lua` - colors, widgets and the shared skins; `WhatsNew.lua` - the once-per-update splash
+*   `Bootstrap.lua` - namespace; `BrandStyle.lua`, `XalsSkins.lua` and `Xals3D.lua` - colors, widgets, the shared skins and the 3D look; `WhatsNew.lua` - the once-per-update splash
 *   `Helpers.lua`, `Engine.lua` - safe API wrappers, startup, saved settings; `API.lua` - the public node-import API used by Xal's Routes Data
 *   `NodeLogger.lua` - recording and position fine-tuning; `PathPlanner.lua` - routes, including routes from live nodes
 *   `Sounds.lua` - the arrival, new-node and finish sounds
-*   `Beacon.lua`, `DungeonBeacon.lua` - the two compasses; `MarkerRenderer.lua`, `Markers.lua` - marker drawing, pooling and the live look
+*   `Beacon.lua`, `DungeonBeacon.lua` - the two compasses; `RouteLine.lua` - the route line; `ShortestRoute.lua` - the Shortest Path Forever hand-off; `MarkerRenderer.lua`, `Markers.lua` - marker drawing, pooling and the live look
+*   `RouteEffects.lua`, `LetterButton.lua` - the Forever letter button and its effects
 *   `QuickButton.lua`, `TomTomBridge.lua`, `SettingsPanel.lua`, `RunTracker.lua`, `DungeonNav.lua`, `MinimapButton.lua`
-*   Forever only: `NodeHighlight.lua`, `ForeverNodeData.lua` and `ForeverImport.lua` (the built-in nodes), `LiveScan.lua`, `ForeverMapLayer.lua` (the own map layer), `Places.lua` and `PlacesData.lua` (the Places button and its positions)
+*   Forever only: `NodeHighlight.lua`, `ForeverNodeData.lua` and `ForeverImport.lua` (the built-in nodes), `LiveScan.lua`, `ForeverMapLayer.lua` (the own map layer), `Places.lua`, `PlacesData.lua` and `PlacesComb.lua` (finding places, their positions, and the tavern sign with its honeycomb), `TrackingRestore.lua` (tracking after a death and Dual)
 *   `Sync.lua` - node sharing; `ChatCommands.lua` - slash commands
 
 ## HereBeDragons dependency
