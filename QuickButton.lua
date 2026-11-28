@@ -9,7 +9,7 @@
 --     route.
 --   - A profession this character doesn't know still gets its fixed slot position,
 --     just hidden, so the layout never shifts around based on what's learned.
---   - Knows none of the three -> a single greyed placeholder, nothing to click
+--   - Knows none of the three -> the button stays off the screen altogether.
 --
 -- One layout: Gather as a glowing text link on top, the three X's stacked in
 -- one left-aligned column below it, each smaller with its node-count centered
@@ -30,6 +30,8 @@
 -- type(s) are now on (or clears it if all end up off).
 -- Drag the cluster or the dungeon shortcut: reposition (each position is saved
 -- separately).
+-- On WoW: Forever the cluster described above is replaced by a single letter button
+-- (LetterButton.lua); this file still owns its movable frame.
 local addonName, addonTable = ...
 local QuickButton = addonTable.QuickButton
 local PathPlanner = addonTable.PathPlanner
@@ -94,6 +96,8 @@ local function HandleHoverLeave()
     C_Timer.After(HOVER_FADE_HOLD, function()
         if fadeOutToken ~= token then return end
         if container:IsMouseOver() then return end
+        -- The letter button's round buttons sit outside the frame: no fading while they're out.
+        if addonTable.LetterButton and addonTable.LetterButton.IsOpen and addonTable.LetterButton:IsOpen() then return end
         UIFrameFadeOut(container, HOVER_FADE_DURATION, container:GetAlpha(), 0)
     end)
 end
@@ -406,16 +410,12 @@ local function BuildDungeonMenu()
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
     menu:Hide()
-    if menu.SetBackdrop then
-        menu:SetBackdrop({
-            bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-            tile = true, tileSize = 16, edgeSize = 16,
-            insets = { left = 4, right = 4, top = 4, bottom = 4 },
-        })
-        menu:SetBackdropColor(0, 0, 0, 0.95)
-        menu:SetBackdropBorderColor(0.25, 0.55, 0.75, 1)
-    end
+    -- Dark body with the family 3D rim round it (Xals3D.lua).
+    local Brand = addonTable.BrandStyle
+    local body = menu:CreateTexture(nil, "BACKGROUND")
+    body:SetAllPoints()
+    body:SetColorTexture(Brand.WINDOW_BG[1], Brand.WINDOW_BG[2], Brand.WINDOW_BG[3], 0.97)
+    Brand.Rim(menu, "inner", menu, 5, 18)
 
     local dungeons = (addonTable.DungeonNav and addonTable.DungeonNav.SEASON2) or {}
     local width, pad, rowH = 178, 8, 18
@@ -564,19 +564,71 @@ local function LayoutCompact(visibleSlots)
     container:SetSize(width, height)
 end
 
+-- WoW: Forever draws one letter instead of the Gather link and X's (LetterButton.lua).
+local function UsesLetterButton()
+    local letter = addonTable.LetterButton
+    return (letter and letter.Supported and letter.Supported()) and true or false
+end
+
+-- Which gathering professions this character has, for the letter button.
+local function KnownGathering()
+    local hasMining = Helpers.HasGatheringProfession(Helpers.MINING_SKILL_LINE, Helpers.MINING_NAMES)
+    local hasHerb = Helpers.HasGatheringProfession(Helpers.HERBALISM_SKILL_LINE, Helpers.HERBALISM_NAMES)
+    if not hasMining and not hasHerb and not Helpers.IsProfessionDetectionConfirmed() then
+        return true, true -- same detection-glitch safety net as below
+    end
+    return hasMining, hasHerb
+end
+
+-- A character with no Mining, Herbalism or Lumberjacking has nothing to route, so the
+-- button takes no screen space. It still shows while profession data is loading.
+local function HasSomethingToGather()
+    if Helpers.HasGatheringProfession(Helpers.MINING_SKILL_LINE, Helpers.MINING_NAMES)
+        or Helpers.HasGatheringProfession(Helpers.HERBALISM_SKILL_LINE, Helpers.HERBALISM_NAMES)
+        or Helpers.HasLumberjacking() then
+        return true
+    end
+    return not Helpers.IsProfessionDetectionConfirmed()
+end
+
+-- Shown only if the player wants it AND has something to gather. Runs on its own
+-- ticker too, because a hidden frame gets no updates to bring itself back.
+local function UpdateVisibility()
+    if not container then return end
+    local wanted = not (XalsXRDB and XalsXRDB.showHelperButton == false)
+    container:SetShown(wanted and HasSomethingToGather())
+end
+
+local function UpdateDungeonButton()
+    if not dungeonContainer then return end
+    if DungeonNavAvailable() and XalsXRDB and XalsXRDB.dungeonButtonEnabled then
+        dungeonContainer:Show()
+    else
+        dungeonContainer:Hide()
+        if dungeonMenu then dungeonMenu:Hide() end
+    end
+end
+
 -- Recomputes which professions this character knows and lays the slot(s) out
 -- accordingly. Cheap enough to call on every refresh tick so it self-corrects if
 -- the character learns a new profession mid-session.
 local function UpdateLayout()
     if not container then return end
+    UpdateVisibility()
+
+    if UsesLetterButton() then
+        addonTable.LetterButton:Refresh()
+        UpdateDungeonButton()
+        return
+    end
 
     local hasMining = Helpers.HasGatheringProfession(Helpers.MINING_SKILL_LINE, Helpers.MINING_NAMES)
     local hasHerb = Helpers.HasGatheringProfession(Helpers.HERBALISM_SKILL_LINE, Helpers.HERBALISM_NAMES)
     local hasLumber = Helpers.HasLumberjacking()
 
-    -- Safety net: same detection-glitch guard as Markers.lua/PathPlanner.lua - "knows
-    -- none of the three" is far more likely stale/uncached detection than reality.
-    if not hasMining and not hasHerb and not hasLumber then
+    -- Safety net: same detection-glitch guard as Markers.lua - only while detection is
+    -- still unconfirmed.
+    if not hasMining and not hasHerb and not hasLumber and not Helpers.IsProfessionDetectionConfirmed() then
         hasMining, hasHerb, hasLumber = true, true, true
     end
 
@@ -595,21 +647,12 @@ local function UpdateLayout()
     else slotLumber:Hide() end
 
     LayoutCompact(visibleSlots)
-
-    local dungeonVisible = dungeonContainer and DungeonNavAvailable()
-        and XalsXRDB and XalsXRDB.dungeonButtonEnabled
-    if dungeonContainer then
-        if dungeonVisible then
-            dungeonContainer:Show()
-        else
-            dungeonContainer:Hide()
-            if dungeonMenu then dungeonMenu:Hide() end
-        end
-    end
+    UpdateDungeonButton()
 end
 
 -- Called when the skin changes: the "Gather" text takes the new accent color now.
 function QuickButton:ApplySkin()
+    if addonTable.LetterButton and addonTable.LetterButton.ApplySkin then addonTable.LetterButton:ApplySkin() end
     if gatherBtn and gatherBtn.label then
         gatherBtn.label:SetTextColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3], 1)
     end
@@ -638,10 +681,13 @@ function QuickButton:Init()
     container:SetScript("OnEnter", HandleHoverEnter)
     container:SetScript("OnLeave", HandleHoverLeave)
 
-    slotMine = CreateSlot(container)
-    slotHerb = CreateSlot(container)
-    slotLumber = CreateSlot(container)
-    gatherBtn = CreateGatherButton(container)
+    local letterButton = UsesLetterButton()
+    if not letterButton then
+        slotMine = CreateSlot(container)
+        slotHerb = CreateSlot(container)
+        slotLumber = CreateSlot(container)
+        gatherBtn = CreateGatherButton(container)
+    end
 
     dungeonContainer = CreateDungeonContainer()
     local dungeonPos = Helpers.SanitizePoint(XalsXRDB and XalsXRDB.dungeonButtonPosition,
@@ -666,6 +712,25 @@ function QuickButton:Init()
 
     container:SetScale((XalsXRDB and XalsXRDB.helperButtonScale) or 1)
 
+    -- Picks up a profession learned or dropped mid-session.
+    C_Timer.NewTicker(1, UpdateVisibility)
+
+    if letterButton then
+        addonTable.LetterButton:Attach(container, {
+            Known = KnownGathering,
+            IsTypeOn = IsTypeOn,
+            ToggleType = ToggleType,
+            NodeCount = GetZoneNodeCount,
+            DragStart = OnDragStartShared,
+            DragStop = OnDragStopShared,
+            HoverEnter = HandleHoverEnter,
+            HoverLeave = HandleHoverLeave,
+        })
+        UpdateDungeonButton()
+        UpdateVisibility()
+        return -- the letter button runs the frame's own updates
+    end
+
     UpdateLayout()
 
     container:SetScript("OnUpdate", function(self, elapsed)
@@ -682,8 +747,8 @@ function QuickButton:Show()
         XalsXRDB.showHelperButton = true
         self:Init()
     end
-    if container then container:Show() end
     XalsXRDB.showHelperButton = true
+    UpdateVisibility()
 end
 
 function QuickButton:Hide()
@@ -693,7 +758,8 @@ function QuickButton:Hide()
 end
 
 function QuickButton:Toggle()
-    if container and container:IsShown() then
+    -- Goes by the player's setting: the button can also be hidden for having no profession.
+    if container and XalsXRDB.showHelperButton ~= false then
         self:Hide()
     else
         self:Show()
