@@ -857,6 +857,16 @@ local function SoftTargetExists()
     return false
 end
 
+-- Whether this character has the profession for a "herb" or "ore" node. The same check
+-- the markers and routes use: it only says no once the game's data confirms it.
+local function CanGather(kind)
+    local Helpers = addonTable.Helpers
+    if kind == "herb" then
+        return Helpers.HasGatheringProfession(Helpers.HERBALISM_SKILL_LINE, Helpers.HERBALISM_NAMES)
+    end
+    return Helpers.HasGatheringProfession(Helpers.MINING_SKILL_LINE, Helpers.MINING_NAMES)
+end
+
 local function Refresh()
     if not (XalsXRDB and XalsXRDB.nodeHighlightEnabled) or not SoftTargetExists() then
         HideGlow()
@@ -872,6 +882,8 @@ local function Refresh()
             NodeHighlight.gatheredIDs[id] = true
             if XalsXRDB.nodeHighlightContainers then XalsXRDB.nodeHighlightContainers[id] = nil end
         end
+        -- No glow (or sound) for a node this character has no profession to gather.
+        if not CanGather(kind) then HideGlow() return end
     elseif kind == "quest" then
         if XalsXRDB.nodeHighlightQuest == false then HideGlow() return end
     elseif kind == "chest" then
