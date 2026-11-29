@@ -1,118 +1,97 @@
 # Xal's Xpedited Routes
 
-Gathering memory and routing for World of Warcraft: it stores the herb, ore and lumber nodes you collect and leads you round them again. On WoW: Forever it also guides you to vendors, trainers and town services.
+Keeps track of the herbs, ore and lumber you gather, routes you back through them, and on WoW: Forever shows the way to town services, vendors and trainers.
 
-**Game versions:** Retail, WoW: Forever, MoP Classic, Classic Era
-**Links:** [CurseForge](https://www.curseforge.com/wow/addons/xals-xpedited-routes) · [Discord](https://discord.gg/9SwrQDJeCe)
+Runs on **Retail**, **WoW: Forever**, **MoP Classic** and **Classic Era**.
 
-## Gathering and routing
+* Download: [CurseForge](https://www.curseforge.com/wow/addons/xals-xpedited-routes)
+* Talk: [Discord](https://discord.gg/9SwrQDJeCe)
 
-* Nodes are saved to your saved variables as you gather. A repeat visit moves the marker closer to the real position.
-* Routes are built nearest-first with a 2-opt cleanup. Tight groups become one stop, recently gathered nodes can be excluded, and multiple gathering types can run together.
-* The remaining route is drawn on the minimap and world map, stopping short of each node. With [Shortest Path Forever](https://www.curseforge.com/wow/addons/shortest-path-forever) installed, a walking path is drawn as well.
-* The default arrow is the Routes compass (distance, stop name, optional green/red progress color). Chevron, top-down and Blizzard styles can be picked instead. Right-click skips a node.
-* TomTom's arrow can follow along (Integrations page).
+## How routing works
 
-## The floating button
-
-Visible only on characters with a gathering profession, draggable, 50% to 200% size. Hidden or not, recording continues.
-
-| Version | Button |
+| Step | Detail |
 |---|---|
-| WoW: Forever | One letter: M, H or D. Left-click switches tracking; right-click shows both route buttons with node counts and the Gather Tally. Bordered or Free floating; effects: Orbiting pieces, Racing light, Spinning compass, Heartbeat glow, Twinkling sparks, Pulse rings. |
-| Others | An icon per gathering type. Click to start or extend a route; click a lit one to remove that type. |
+| Record | A gathered node is stored in saved variables; later visits nudge it toward its true spot. |
+| Plan | Nearest-first order tidied by 2-opt. Close nodes merge, recent ones can be skipped, types can combine. |
+| Draw | Remaining stops are linked on minimap and world map without covering the nodes. [Shortest Path Forever](https://www.curseforge.com/wow/addons/shortest-path-forever), if present, adds the walking path. |
+| Guide | Routes compass by default; Chevron, top-down and Blizzard arrows selectable. Advances on arrival; right-click skips. TomTom optional. |
 
-## Places (WoW: Forever)
+## Floating button
 
-A tavern sign that opens a honeycomb to its right. A choice sends you to the nearest match on your continent for your faction. If a profession rank has no teacher on your continent, chat tells you where one is.
+Appears for characters with a gathering profession; movable and scalable from 50% to 200%. Recording does not depend on it.
 
-| Cell | Finds |
-|---|---|
-| Forge, Anvil, Fire, Mailbox | World objects |
-| Inn, Flight, Stable, Bank, Auction, Repair | Town services |
-| Vendors | General goods, food and drink (innkeepers included), reagents, ammo |
-| Pets | Pet trainer (hunters only) |
-| Class | Your class trainer |
-| Weapons | A weapon master for the skill you choose, limited to your class |
-| Profession | Choose the profession, then Apprentice (75), Journeyman (150), Expert (225) or Artisan (300). Higher teachers cover lower ranks. Upper ranks of Cooking, First Aid and Fishing point to the book seller or quest giver. |
+* **Forever:** a letter (M, H, D). Left-click switches tracking; right-click opens route buttons, counts and the Gather Tally. Bordered or free floating. Effects: Orbiting pieces, Racing light, Spinning compass, Heartbeat glow, Twinkling sparks, Pulse rings.
+* **Other versions:** one icon per gathering type, clicked to add or remove from the route.
 
-The **Places compass** shows a map medallion with a circling arrowhead, distance and destination, and draws the path on both maps as a line or dots. It follows Shortest Path Forever's walk when available. Right-click cancels. It can be switched off, which restores the older waypoint behavior.
+## Places (Forever)
 
-Positions span 52 zones and come from collected data, so a spot can still be wrong or missing. Reports are welcome.
+The tavern sign opens a honeycomb. The nearest spot on your continent that serves your faction is chosen.
 
-## More Forever features
+* Services: Inn, Flight, Stable, Bank, Auction, Mailbox
+* Crafting: Forge, Anvil, Fire
+* Shopping: Repair; Vendors (general goods, food and drink including innkeepers, reagents, ammo)
+* Training: Class; Weapons (by skill, filtered to your class); Pets (hunters); Profession by rank: Apprentice 75, Journeyman 150, Expert 225, Artisan 300. Higher teachers cover lower ranks; the upper ranks of Cooking, First Aid and Fishing come from a book seller or quest giver. If nobody on your continent qualifies, chat names where to go.
 
-* **Tracking help:** restore herb or ore tracking after death; Dual alternates them every 2 to 30 seconds. Off by default.
-* **Node Highlight:** the Interact key target glows (herb green, ore orange, quest object or chest violet-blue); nine looks, about 15 yards.
-* **Built-in nodes:** about 22,600 Classic nodes in 46 zones, imported at first login beside your own.
-* **Own map layer** for markers.
-* **Live node scan:** not working since Blizzard's November 2026 change; off by default.
+The Places compass (map medallion, distance, destination, line or dotted path on both maps) can be dragged, right-clicked to cancel, or switched off in favor of the earlier waypoint behavior. Data covers 52 zones and is collected from existing sources, so reports of wrong spots help.
 
-## All versions
+## Other features
 
-Eleven marker styles (Hollow X, Hollow star, Ring, Bullseye, Crosshair, Dotted ring, Brackets, Diamond, Sparkle, Hex gem, Pin) · six skins (Crimson, Ember, Bronze ledger, Midnight, Indigo slate, Parchment) · sounds for new nodes and finished routes · Gather Tally with timers · optional node sharing · Lumberjacking on Retail · Xperimental Dungeon Nav for Season 2 Mythic+ entrances with Silvermoon portal routing for King's Rest, Temple of Sethraliss and Ruby Life Pools.
+**Forever:** tracking restore after death and Dual rotation (2-30 seconds, off by default); Node Highlight on the Interact target (green, orange, violet-blue; nine looks; about 15 yards); about 22,600 built-in Classic nodes across 46 zones; the addon's own map layer. The live node scan has not worked since Blizzard's November 2026 change.
+
+**Everywhere:** eleven marker styles (Hollow X, Hollow star, Ring, Bullseye, Crosshair, Dotted ring, Brackets, Diamond, Sparkle, Hex gem, Pin); six skins (Crimson, Ember, Bronze ledger, Midnight, Indigo slate, Parchment); sounds; Gather Tally and timers; opt-in node sharing; Lumberjacking (Retail); Xperimental Dungeon Nav for Season 2 Mythic+ with Silvermoon portal routing (King's Rest, Temple of Sethraliss, Ruby Life Pools).
 
 ## Commands
 
-`/xxr` or `/xalmoras`
+Both `/xxr` and `/xalmoras` work.
 
-| Command | Does |
+| Command | Result |
 |---|---|
-| `/xxr` | Markers on or off |
-| `/xxr route`, `route skip`, `route stop` | Route control |
-| `/xxr haul`, `haul on`, `haul off` | Gather Tally |
-| `/xxr go <place>` | Nearest place: `forge`, `stable`, `general goods`, `food`, `reagents`, `ammo`, `pet`, `daggers`, `mining` ... (Forever) |
-| `/xxr button`, `button reset` | Floating button |
-| `/xxr options` | Settings |
-| `/xxr stats`, `cleanup` | Node count; merge duplicates |
+| `/xxr` | Toggle markers |
+| `/xxr route` / `route skip` / `route stop` | Control the route |
+| `/xxr haul` / `haul on` / `haul off` | Gather Tally |
+| `/xxr go <place>` | Forever: `inn`, `stable`, `repair`, `food`, `reagents`, `ammo`, `general goods`, `pet`, `daggers`, `mining` and so on |
+| `/xxr button` / `button reset` | Floating button |
+| `/xxr options` | Settings window |
+| `/xxr stats` / `cleanup` | Node totals / merge duplicates |
 | `/xxr dungeon` | Season 2 waypoint |
-| `/xxr sound` | Play sounds |
-| `/xxr scan`, `scan debug` | Live scan (not working) |
-| `/xxr maplayer` | Active map layer |
-| `/xxr help` | All commands |
+| `/xxr sound` | Sound test |
+| `/xxr scan` / `scan debug` | Live scan (not working) |
+| `/xxr maplayer` | Map layer in use |
+| `/xxr help` | Full command list |
 
-Key bindings (route start, stop, skip, live scan) are in the game's Key Bindings under AddOns.
+Route and scan key bindings are under the game's AddOns key bindings.
 
 ## Settings
 
-Via `/xxr options`, the minimap button or the AddOns list.
+Open from `/xxr options`, the minimap button or the AddOns list: General, Floating Button (also Places and its cells), Waypoint, Map Markers, Gather Tally, Node Highlight, Live Nodes, Database, Integrations.
 
-| Page | Contents |
-|---|---|
-| General | Skin, minimap button, auto-advance, Lumberjacking (Retail), tracking (Forever) |
-| Floating Button | Button, size, Forever style and effect, Places button, compass and which cells show |
-| Waypoint | Arrow, route line, walking route, sounds |
-| Map Markers | Style, size, opacity, glow, visibility |
-| Gather Tally | Window, timers, dungeon button |
-| Node Highlight | Forever |
-| Live Nodes | Forever |
-| Database | Stats, duplicate distance, freshness, sharing, cleanup |
-| Integrations | TomTom |
+## Dependencies
 
-## Requirements
+* [HereBeDragons](https://www.curseforge.com/wow/addons/herebedragons): needed for map markers outside Forever; not bundled. Without it distances are approximate.
+* Shortest Path Forever and TomTom: optional.
 
-[HereBeDragons](https://www.curseforge.com/wow/addons/herebedragons) is needed for map markers on Retail, MoP Classic and Classic Era (without it, distances are approximate and markers are absent). Forever does not use it. It is not bundled. Shortest Path Forever and TomTom are optional.
+## Source install
 
-## Building from source
+Copy the folder, named `XalsXpeditedRoutes`, into `Interface\AddOns` for `_retail_`, `_forever_`, `_classic_` or `_classic_era_`, and restart the game.
 
-Put the folder in your version's `Interface\AddOns` (`_retail_`, `_forever_`, `_classic_`, `_classic_era_`) under the exact name `XalsXpeditedRoutes`, then restart the game.
-
-## Source map
+## Layout
 
 | Area | Files |
 |---|---|
 | Core | `Bootstrap.lua`, `BrandStyle.lua`, `XalsSkins.lua`, `Xals3D.lua`, `WhatsNew.lua`, `Helpers.lua`, `Engine.lua` |
-| Nodes | `API.lua`, `NodeLogger.lua`, `Sync.lua`, `ForeverNodeData.lua`, `ForeverImport.lua` |
+| Node data | `API.lua`, `NodeLogger.lua`, `Sync.lua`, `ForeverNodeData.lua`, `ForeverImport.lua` |
 | Guidance | `PathPlanner.lua`, `FamilyCompass.lua`, `Beacon.lua`, `RouteLine.lua`, `ShortestRoute.lua`, `TomTomBridge.lua`, `DungeonBeacon.lua`, `DungeonNav.lua` |
-| Maps | `ForeverMapLayer.lua`, `MarkerRenderer.lua`, `Markers.lua` |
+| Map | `ForeverMapLayer.lua`, `MarkerRenderer.lua`, `Markers.lua` |
 | Button | `QuickButton.lua`, `LetterButton.lua`, `RouteEffects.lua`, `TrackingRestore.lua` |
 | Places | `PlacesData.lua`, `PlacesArrow.lua`, `Places.lua`, `PlacesComb.lua` |
-| Other | `Sounds.lua`, `SettingsPanel.lua`, `RunTracker.lua`, `MinimapButton.lua`, `NodeHighlight.lua`, `LiveScan.lua`, `ChatCommands.lua` |
+| Rest | `Sounds.lua`, `SettingsPanel.lua`, `RunTracker.lua`, `MinimapButton.lua`, `NodeHighlight.lua`, `LiveScan.lua`, `ChatCommands.lua` |
 
-`.toc` files set load order. `ArtSource` (art scripts and renders) is left out of the package.
+Load order is in the `.toc` files. `ArtSource` is excluded from the packaged addon.
 
 ## Credits and license
 
-**XalaMental.** Inspired, as an idea, by GatherMate2, Gatherer and Routes; no code, data or assets from them. Bundled libraries: LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0. HereBeDragons by Nevcairiel is not bundled.
+Made by **XalaMental**. The idea of combining node tracking with routing was inspired by GatherMate2, Gatherer and Routes, without using their code, data or assets. Includes LibStub, CallbackHandler-1.0, LibDataBroker-1.1 and LibDBIcon-1.0; HereBeDragons (Nevcairiel) is not included.
 
-All Rights Reserved. See [LICENSE.md](LICENSE.md), including separately licensed parts (bundled fonts and libraries).
+Some of the artwork in this addon was made with the help of AI tools.
+
+All Rights Reserved: see [LICENSE.md](LICENSE.md), which also lists parts under their own terms (bundled fonts and libraries).
