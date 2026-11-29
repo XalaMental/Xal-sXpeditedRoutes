@@ -23,6 +23,7 @@ const save=(name,c)=>OUT[name]=c.toDataURL("image/png").split(",")[1];
  {const[c,x]=canvas(64),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,"rgba(255,244,222,1)");g.addColorStop(.55,"rgba(255,244,222,.45)");g.addColorStop(1,"rgba(255,244,222,0)");x.fillStyle=g;x.fillRect(0,0,64,64);save("Halo",c)}
  {const[c,x]=canvas(32);x.fillStyle="#000";x.beginPath();x.arc(16,16,14,0,7);x.fill();x.fillStyle="#fff";x.fillRect(9,14,14,4);x.fillRect(14,9,4,14);save("PlusDisc",c)}
  {const[c,x]=canvas(32);x.strokeStyle="#fff";x.lineWidth=3;x.beginPath();x.arc(16,16,13.5,0,7);x.stroke();save("PlusRing",c)}
+ {const[c,x]=canvas(32);x.fillStyle="#12351a";x.beginPath();x.arc(16,16,14,0,7);x.fill();x.strokeStyle="#7fe06a";x.lineWidth=2.8;x.stroke();x.beginPath();x.moveTo(9.2,16.4);x.lineTo(14,21.6);x.lineTo(23.2,10.8);x.lineWidth=3.6;x.lineCap="round";x.stroke();save("CheckDisc",c)}
  document.getElementById("out").textContent="@@"+JSON.stringify(OUT)+"@@";
 }catch(e){document.getElementById("out").textContent="ERROR "+e}})();
 </script>
