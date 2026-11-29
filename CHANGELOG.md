@@ -1,5 +1,16 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.1.0 - November 29, 2026
+
+---
+
+Two things kept bugging me out in the field. Places would happily walk me to a beginner's trainer when I needed a higher one, so now you pick the rank you're after and it takes you to someone who can actually teach it. And the arrows didn't feel like they belonged to the addon yet, so I built two compasses: a map one that leads you to places, and a bronze one for your gathering routes. Thanks for being part of the Xal family - hope it saves you a few wasted trips.
+
+### 🆕 New
+- **Routes compass** - the new default route arrow: a bronze medallion with an arrowhead circling it. If you were on the Chevron you're moved over once, and you can switch back on the Waypoint page.
+- **Places compass (WoW: Forever)** - a map medallion points you to the place you picked and draws the path on both maps, as a line or dots. Switch it off on the Floating Button page.
+- **Trainer ranks (WoW: Forever)** - pick a profession, then Apprentice, Journeyman, Expert or Artisan. Your next rank has a gold border and the ones you have are checked off. Cooking, First Aid and Fishing send you to the book or quest for the upper ranks.
+
 ## 3.0.0 - November 27, 2026
 
 ---
