@@ -2,7 +2,7 @@
 -- Xal's Xpedited Routes
 --
 -- "Go to the nearest ..." for places you keep needing: forge, anvil, cooking fire, mailbox, stable master,
--- innkeeper, flight master, bank, auction house, repair vendor, weapon master, your class trainer and the
+-- innkeeper, flight master, bank, auction house, repair vendor, other vendors, pet trainer, weapon master, your class trainer and the
 -- profession trainers. A tavern sign of its own opens a honeycomb (PlacesComb.lua); picking a place points
 -- your arrow at the nearest one in the zone you're standing in, the same way the Xperimental
 -- dungeon waypoint does (Blizzard's map pin when the client has it, TomTom when its sync is
@@ -39,6 +39,8 @@ Places.CATEGORIES = {
     { key = "bank",    label = "Bank",              kind = "bank" },
     { key = "auction", label = "Auction house",     kind = "auction" },
     { key = "repair",  label = "Repair vendor",     kind = "repair" },
+    { key = "vendor",  label = "Vendors" },
+    { key = "pet",     label = "Pet trainer",       kind = "pet" },
     { key = "stable",  label = "Stable master",     kind = "stable" },
     { key = "weapon",  label = "Weapon master" },
     { key = "class",   label = "Class trainer" },
@@ -86,6 +88,26 @@ Places.WEAPONS = {
     { key = "Swords2H",  label = "Two-Handed Swords", words = { "twohandedswords", "2hswords", "2hsword" } },
 }
 
+-- The vendors behind the Vendors choice. key is the end of the PlacesData kind
+-- ("vendor_<key>"); words are the names /xxr go understands.
+Places.VENDORS = {
+    { key = "general", label = "General goods vendor",  words = { "general", "goods", "generalgoods" } },
+    { key = "food",    label = "Food and drink vendor", words = { "food", "drink", "water", "foodanddrink" } },
+    { key = "reagent", label = "Reagent vendor",        words = { "reagent", "reagents" } },
+    { key = "ammo",    label = "Ammo vendor",           words = { "ammo", "ammunition", "arrows", "bullets" } },
+}
+
+-- The vendor a typed word names (for example "reagents" or "food and drink"), or nil.
+local function VendorByWord(text)
+    local word = (text or ""):lower():gsub("[%s%-]+", ""):gsub("vendors?$", "")
+    for _, v in ipairs(Places.VENDORS) do
+        for _, alias in ipairs(v.words) do
+            if alias == word then return v end
+        end
+    end
+    return nil
+end
+
 -- Words the /xxr go command understands, mapped to a category key.
 local WORDS = {
     forge = "forge", smelt = "forge", smelting = "forge", anvil = "anvil",
@@ -97,6 +119,7 @@ local WORDS = {
     auction = "auction", ah = "auction", auctioneer = "auction",
     repair = "repair", class = "class", trainer = "class",
     stable = "stable", stables = "stable", stablemaster = "stable",
+    vendor = "vendor", vendors = "vendor", pet = "pet", pets = "pet", pettrainer = "pet",
     weapon = "weapon", weapons = "weapon", weaponmaster = "weapon", weaponmasters = "weapon", weaponskill = "weapon",
 }
 
@@ -396,6 +419,13 @@ function Places:GoToCategory(key, profession, rank)
             return false
         end
         return self:GoToKind("weapon_" .. profession.key, profession.label .. " weapon master")
+    elseif key == "vendor" then
+        -- here "profession" carries the vendor (a VENDORS entry)
+        if type(profession) ~= "table" then
+            Say("Say which vendor: /xxr go general goods, food, reagents or ammo.")
+            return false
+        end
+        return self:GoToKind("vendor_" .. profession.key, profession.label)
     elseif key == "class" then
         local token = select(2, UnitClass("player"))
         if not token then Say("Couldn't tell your class.") return false end
@@ -421,13 +451,15 @@ function Places:GoByWord(text)
     end
     text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" then
-        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, stable, weapon, class, or a profession (for example /xxr go mining).")
+        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession (for example /xxr go mining).")
         return false
     end
     -- "weapon daggers" / "weapon master daggers": the weapon words after the category word
     local rest = text:match("^weapon%s*masters?%s+(.+)$") or text:match("^weapons?%s+(.+)$")
     local weapon = WeaponByWord(rest or text)
     if weapon then return self:GoToCategory("weapon", weapon) end
+    local vendor = VendorByWord(text)
+    if vendor then return self:GoToCategory("vendor", vendor) end
     local key = WORDS[text:gsub("%s+", "")]
     if key then return self:GoToCategory(key) end
     for _, name in ipairs(self.PROFESSIONS) do
@@ -435,7 +467,7 @@ function Places:GoByWord(text)
             return self:GoToCategory("prof", name)
         end
     end
-    Say("I don't know \"" .. text .. "\". Try forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, stable, weapon, class, or a profession.")
+    Say("I don't know \"" .. text .. "\". Try forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession.")
     return false
 end
 
