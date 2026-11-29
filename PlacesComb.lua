@@ -5,8 +5,10 @@
 -- Clicking it opens a honeycomb to its RIGHT, with the sign as the middle-left cell, so the
 -- button can be parked against the left side of the screen. Weapon master and Profession
 -- trainer open a second honeycomb in the same spot, and the sign's cell becomes Back.
+-- Picking a profession opens a third with its four ranks.
 -- Only the weapons your class can learn are shown, and the professions you have learned get
--- a gold border (green on the Bronze skin, whose frames are already gold).
+-- a gold border (green on the Bronze skin, whose frames are already gold). Among the ranks,
+-- the one you learn next has that border and the ones you have are faded and checked.
 --
 -- Art: Textures\Places\ (Blender sources in ArtSource\Blender\places_real.py). Each picture
 -- comes in two sizes ("_s" is the small one) because the game doesn't shrink them smoothly.
@@ -71,6 +73,7 @@ local PROF_INFO = {
 local button, comb, home, sign
 local cells = {}
 local isOpen, sub, progress = false, nil, 0
+local tierProf -- the profession whose ranks are showing (sub == "tier")
 local dirty = false
 
 --------------------------------------------------------------------------------
@@ -85,15 +88,19 @@ local function HasRank(rank, most)
     return (type(rank) == "number" and rank > 0) or (type(most) == "number" and most > 0)
 end
 
--- { [profession name] = true } for the professions learned
+-- { [profession name] = highest skill it can reach now } for the professions learned
 local function LearnedProfessions()
     local learned = {}
+    local function Learned(name, most)
+        most = type(most) == "number" and most or 0
+        learned[name] = math.max(learned[name] or 0, most)
+    end
     if C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
         for name, info in pairs(PROF_INFO) do
             local ok, line = pcall(C_SkillInfo.GetSkillLineInfoByID, info[2])
             if ok and type(line) == "table" and not Hidden(line) and not line.isHeader
                 and HasRank(line.rank, line.maxRank) then
-                learned[name] = true
+                Learned(name, line.maxRank)
             end
         end
     end
@@ -104,13 +111,22 @@ local function LearnedProfessions()
                 local _, _, rank, most, _, _, skillLine = GetProfessionInfo(slots[i])
                 if HasRank(rank, most) and not Hidden(skillLine) then
                     for name, info in pairs(PROF_INFO) do
-                        if info[2] == skillLine then learned[name] = true end
+                        if info[2] == skillLine then Learned(name, most) end
                     end
                 end
             end
         end
     end
     return learned
+end
+
+-- How many of the ranks a skill cap covers (75 is Apprentice ... 300 is Artisan).
+local function RanksHeld(most)
+    local held = 0
+    for i, rank in ipairs(Places.RANKS) do
+        if (most or 0) >= rank.cap then held = i end
+    end
+    return held
 end
 
 local function ClassWeapons()
@@ -214,18 +230,20 @@ local function Dress(frame)
     frame.second = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 end
 
-local function PaintCell(frame, lit, learned)
+-- fade is below 1 for a rank you already have
+local function PaintCell(frame, lit, learned, fade)
+    fade = fade or 1
     SetArt(frame.face, frame, "Fill", CELL_ART)
-    Tint(frame.face, lit and colors.faceLit or colors.face, 0.97)
+    Tint(frame.face, lit and colors.faceLit or colors.face, 0.97 * fade)
     SetArt(frame.rim, frame, "Rim", CELL_ART)
-    Tint(frame.rim, lit and LIT or learned and colors.learned or colors.rim)
+    Tint(frame.rim, lit and LIT or learned and colors.learned or colors.rim, fade)
     frame.shadow:ClearAllPoints()
     if lit then
         frame.shadow:SetPoint("CENTER", 0, 0)
         frame.shadow:SetVertexColor(LIT[1], 0.77, 0.2, 0.85)
     else
         frame.shadow:SetPoint("CENTER", 0, -4)
-        frame.shadow:SetVertexColor(0, 0, 0, 0.55)
+        frame.shadow:SetVertexColor(0, 0, 0, 0.55 * fade)
     end
     if learned and not lit then
         SetArt(frame.shine, frame, "Rim", CELL_ART)
@@ -236,29 +254,35 @@ local function PaintCell(frame, lit, learned)
     end
 end
 
-local function PaintContent(frame, icon, size, iconY, haloRadius, haloY)
+local function PaintContent(frame, icon, size, iconY, haloRadius, haloY, fade)
+    fade = fade or 1
     frame.halo:SetSize(haloRadius * 2, haloRadius * 2)
     frame.halo:ClearAllPoints()
     frame.halo:SetPoint("CENTER", 0, haloY)
-    frame.halo:SetAlpha(colors.light and 0.45 or 0.2)
+    frame.halo:SetAlpha((colors.light and 0.45 or 0.2) * fade)
     SetArt(frame.icon, frame, "Icon_" .. icon, size / ICON_FILL)
+    frame.icon:SetAlpha(fade)
     frame.icon:ClearAllPoints()
     frame.icon:SetPoint("CENTER", 0, iconY)
 end
 
 local function PaintEntry(cell)
     local e = cell.entry
-    PaintCell(cell, cell.lit, e.learned)
+    local fade = (e.done and not cell.lit) and 0.55 or 1
+    PaintCell(cell, cell.lit, e.learned, fade)
     if e.second then
-        PaintContent(cell, e.icon, 37, 13, 24, 12)
+        PaintContent(cell, e.icon, 37, 13, 24, 12, fade)
         SetLabel(cell.first, e.first, 9, 62, -11)
         SetLabel(cell.second, e.second, 9, 62, -21.5)
     else
-        PaintContent(cell, e.icon, 47, 10, 29, 9)
+        PaintContent(cell, e.icon, 47, 10, 29, 9, fade)
         local long = #e.first
         SetLabel(cell.first, e.first, long > 11 and 9 or 10.5, long > 13 and 58 or 62, -19)
         cell.second:Hide()
     end
+    cell.first:SetAlpha(fade)
+    cell.second:SetAlpha(fade)
+    cell.check:SetShown(e.done and true or false)
     cell.plus:SetShown(e.more and true or false)
     cell.plusRing:SetShown(e.more and true or false)
     Tint(cell.plusRing, colors.header)
@@ -292,6 +316,15 @@ local function Spots(count)
     return list
 end
 
+-- The ranks read left to right in the middle row.
+local function RankSpots(count)
+    local list = {}
+    for i = 1, count do
+        list[i] = { x = R * SQ * i, y = 0, row = 0 }
+    end
+    return list
+end
+
 local function Place(cell, ease)
     local k = (0.35 + 0.65 * ease) * (cell.lit and 1.09 or 1)
     cell:SetScale(k)
@@ -311,7 +344,8 @@ local function PaintHome()
     end
     if sub then
         sign:Hide()
-        PaintContent(home, sub, over and 47 or 44, 10, 28, 9)
+        local picture = sub == "tier" and PROF_INFO[tierProf][1] or sub
+        PaintContent(home, picture, over and 47 or 44, 10, 28, 9)
         home.halo:Show()
         home.icon:Show()
         SetLabel(home.first, "Back", 11, 62, -19)
@@ -384,6 +418,10 @@ local function NewCell(index)
     cell.plusRing:SetTexture(PATH .. "PlusRing")
     cell.plusRing:SetSize(16, 16)
     cell.plusRing:SetPoint("CENTER", 24, 22)
+    cell.check = NewTexture(cell, "OVERLAY", 3)
+    cell.check:SetTexture(PATH .. "CheckDisc")
+    cell.check:SetSize(16, 16)
+    cell.check:SetPoint("CENTER", 24, 22)
     cell:SetScript("OnEnter", function(self)
         self.lit = true
         PaintEntry(self)
@@ -418,11 +456,24 @@ local function Entries()
         for _, name in ipairs(Places.PROFESSIONS) do
             local info = PROF_INFO[name]
             if info then
-                list[#list + 1] = { icon = info[1], first = name, learned = learned[name], click = function()
-                    Close()
-                    Places:GoToCategory("prof", name)
+                list[#list + 1] = { icon = info[1], first = name, learned = learned[name] ~= nil, more = true, click = function()
+                    tierProf, sub = name, "tier"
+                    progress = 0.35
+                    Fill()
                 end }
             end
+        end
+    elseif sub == "tier" then
+        local name = tierProf
+        local held = RanksHeld(LearnedProfessions()[name])
+        for i, rank in ipairs(Places.RANKS) do
+            local source = Places:RankSource(name, i)
+            list[#list + 1] = { icon = PROF_INFO[name][1], first = rank.name,
+                second = source and (source .. ", " .. rank.cap) or ("to " .. rank.cap),
+                learned = i == held + 1, done = i <= held, click = function()
+                    Close()
+                    Places:GoToCategory("prof", name, i)
+                end }
         end
     else
         for _, key in ipairs(MAIN_ORDER) do
@@ -448,7 +499,7 @@ end
 function Fill()
     colors = Colors()
     local list = Entries()
-    local spots = Spots(#list)
+    local spots = sub == "tier" and RankSpots(#list) or Spots(#list)
     for i, entry in ipairs(list) do
         local cell = cells[i] or NewCell(i)
         cell.entry, cell.spot = entry, spots[i]
@@ -502,7 +553,7 @@ end
 local function OnClick()
     GameTooltip:Hide()
     if isOpen and sub then
-        sub = nil
+        sub = sub == "tier" and "prof" or nil -- back one honeycomb
         progress = 0.35
         Fill()
     elseif isOpen then
