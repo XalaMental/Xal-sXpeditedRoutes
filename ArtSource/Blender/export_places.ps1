@@ -3,7 +3,7 @@ $art = 'D:\WoW_Addons\Dev\mockups\XalsXpeditedRoutes\blender'
 $out = 'D:\WoW_Addons\Dev\XalsXpeditedRoutes\Textures\Places'
 $sp = Join-Path ([IO.Path]::GetTempPath()) 'xxr_places_export'
 New-Item -ItemType Directory -Force $out, $sp | Out-Null
-$names = 'stable,forge,anvil,fire,mailbox,inn,flight,bank,auction,repair,weapon,class,prof,innsign,w_bow,w_crossbow,w_daggers,w_fist,w_gun,w_axe1,w_mace1,w_sword1,w_polearm,w_staff,w_thrown,w_axe2,w_mace2,w_sword2,p_alchemy,p_blacksmithing,p_cooking,p_enchanting,p_engineering,p_firstaid,p_fishing,p_herbalism,p_leather,p_mining,p_skinning,p_tailoring' -split ','
+$names = 'stable,forge,anvil,fire,mailbox,inn,flight,bank,auction,repair,weapon,class,prof,innsign,w_bow,w_crossbow,w_daggers,w_fist,w_gun,w_axe1,w_mace1,w_sword1,w_polearm,w_staff,w_thrown,w_axe2,w_mace2,w_sword2,p_alchemy,p_blacksmithing,p_cooking,p_enchanting,p_engineering,p_firstaid,p_fishing,p_herbalism,p_leather,p_mining,p_skinning,p_tailoring,vendors,v_general,v_food,v_reagent,v_ammo,petmaster' -split ','
 $src = [ordered]@{}
 foreach ($n in $names + 'cell_rim' + 'cell_fill') { $src[$n] = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$art\real\$n.png")) }
 
