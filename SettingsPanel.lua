@@ -680,6 +680,8 @@ local function BuildFloatingButtonPanel()
             local desc, check = AddToggle(floatingPanel, anchor, -8, cat.label,
                 key == "prof" and "Alchemy, Blacksmithing, Cooking and the rest. The ones you have learned get a gold border."
                     or key == "weapon" and "Shows the weapons your class can learn; pick one and it finds the nearest master who teaches it."
+                    or key == "vendor" and "General goods, food and drink, reagents and ammo, each found on its own."
+                    or key == "pet" and "Shown to hunters only."
                     or "Nearest one on your continent.",
                 function(self) Places:SetEnabled(key, self:GetChecked() and true or false) end)
             placesChecks[key] = check
