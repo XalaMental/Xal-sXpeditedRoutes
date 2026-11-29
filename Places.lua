@@ -50,6 +50,22 @@ Places.PROFESSIONS = {
     "Fishing", "Herbalism", "Leatherworking", "Mining", "Skinning", "Tailoring",
 }
 
+-- The profession ranks, in order, with the skill each one takes you to. Cooking, First Aid
+-- and Fishing learn the two upper ranks from a book seller and a quest giver.
+Places.RANKS = {
+    { name = "Apprentice", cap = 75 },
+    { name = "Journeyman", cap = 150 },
+    { name = "Expert",     cap = 225, secondary = "Book" },
+    { name = "Artisan",    cap = 300, secondary = "Quest" },
+}
+
+Places.SECONDARY = { Cooking = true, ["First Aid"] = true, Fishing = true }
+
+-- "Book" or "Quest" when that rank of a profession isn't taught by a trainer, else nil.
+function Places:RankSource(profession, rank)
+    return self.SECONDARY[profession] and self.RANKS[rank].secondary or nil
+end
+
 -- The weapon skills the weapon masters teach (each master teaches a different set, so you pick
 -- the skill and get the nearest master who teaches it). key is the end of the PlacesData kind
 -- ("weapon_<key>"); words are extra names /xxr go understands.
@@ -172,7 +188,8 @@ end
 -- mapID, x, y (0-1), yards, name of the nearest spot of `kind` ANYWHERE on the player's
 -- continent (a town you pass through may not have one); or nil plus a short reason.
 -- If the client can't turn map points into world points it falls back to the current zone.
-function Places:Nearest(kind)
+-- want, when given, is a test a spot also has to pass.
+function Places:Nearest(kind, want)
     if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then
         return nil, "this game version can't give your map position"
     end
@@ -186,6 +203,7 @@ function Places:Nearest(kind)
 
     local side = MySide()
     local function Allowed(spot)
+        if want and not want(spot) then return false end
         return spot[3] == "N" or not side or spot[3] == side
     end
 
@@ -269,8 +287,33 @@ local function SetTargetViaRouter(mapID, x, y, label)
     return false, "it refused the route (answer: " .. tostring(started) .. (why and (", " .. tostring(why)) or "") .. ")"
 end
 
+-- Hands the spot to TomTom when its sync is on. True when TomTom took it.
+local function SetTomTom(mapID, x, y, label)
+    if not (XalsXRDB and XalsXRDB.tomtomSyncEnabled and TomTom and TomTom.AddWaypoint) then return false end
+    return (pcall(function()
+        TomTom:AddWaypoint(mapID, x, y, {
+            title = label, persistent = false, minimap = true, world = true, silent = true, crazy = true,
+            cleardistance = 10, arrivaldistance = 10,
+        })
+    end))
+end
+
 -- Points the arrow at a spot.
 local function SetTarget(mapID, x, y, label)
+    -- The family compass (PlacesArrow.lua), unless switched off. It follows Shortest Path's
+    -- walk without starting a journey and sets no map pin, so other guides carry on beside it.
+    local compass = addonTable.PlacesArrow
+    if compass and compass:IsEnabled() then
+        local started, why = compass:Start(mapID, x, y, label)
+        if started then
+            local beacon = addonTable.DungeonBeacon
+            if beacon and beacon.Clear then beacon:Clear() end
+            SetTomTom(mapID, x, y, label)
+            return true
+        end
+        Say("No compass: " .. tostring(why) .. ".")
+    end
+
     local viaRouter, reason = SetTargetViaRouter(mapID, x, y, label)
     if viaRouter then return true end
     if reason then Say("Straight arrow instead: " .. reason .. ".") end
@@ -283,15 +326,7 @@ local function SetTarget(mapID, x, y, label)
         end
     end)
 
-    local tomtomActive = false
-    if XalsXRDB and XalsXRDB.tomtomSyncEnabled and TomTom and TomTom.AddWaypoint then
-        tomtomActive = pcall(function()
-            TomTom:AddWaypoint(mapID, x, y, {
-                title = label, persistent = false, minimap = true, world = true, silent = true, crazy = true,
-                cleardistance = 10, arrivaldistance = 10,
-            })
-        end)
-    end
+    local tomtomActive = SetTomTom(mapID, x, y, label)
 
     local beacon = addonTable.DungeonBeacon
     if beacon and beacon.Show then
@@ -303,11 +338,30 @@ local function SetTarget(mapID, x, y, label)
     end
 end
 
--- Goes to the nearest place of a data kind. label is what to call it in chat.
-function Places:GoToKind(kind, label)
-    local mapID, x, y, yards, name = self:Nearest(kind)
+-- Up to three "Name in Zone" for a kind anywhere in the world, for your faction.
+local function Elsewhere(kind, want)
+    local side = MySide()
+    local found = {}
+    for zoneMap, zone in pairs(addonTable.PLACES or {}) do
+        for _, spot in ipairs(zone[kind] or {}) do
+            if want(spot) and (spot[3] == "N" or not side or spot[3] == side) then
+                found[#found + 1] = tostring(spot[4]) .. " in " .. ZoneName(zoneMap)
+            end
+        end
+    end
+    table.sort(found)
+    while #found > 3 do table.remove(found) end
+    return table.concat(found, ", ")
+end
+
+-- Goes to the nearest place of a data kind. label is what to call it in chat; want, when
+-- given, narrows which spots count.
+function Places:GoToKind(kind, label, want)
+    local mapID, x, y, yards, name = self:Nearest(kind, want)
     if not mapID or type(x) ~= "number" then
         Say("No " .. label:lower() .. ": " .. tostring(x) .. ".")
+        local others = want and Elsewhere(kind, want) or ""
+        if others ~= "" then Say("You'll find one at: " .. others .. ".") end
         return false
     end
     -- Fixed objects (forge, anvil, fire, mailbox) are only named "Forge", "Campfire" and so on, which
@@ -320,8 +374,21 @@ function Places:GoToKind(kind, label)
     return true
 end
 
--- Goes to the nearest place of a category (profession is only used by "prof").
-function Places:GoToCategory(key, profession)
+-- Goes to the nearest teacher of one rank of a profession. A trainer of a higher rank
+-- teaches the lower ones too; a book seller or quest giver teaches only its own.
+function Places:GoToRank(profession, rank)
+    local source = self:RankSource(profession, rank)
+    local label = self.RANKS[rank].name .. " " .. profession .. " " .. (source and source:lower() or "trainer")
+    return self:GoToKind("prof_" .. profession, label, function(spot)
+        local most = spot[5] or 0
+        if spot[6] then return most == rank end
+        return most >= rank
+    end)
+end
+
+-- Goes to the nearest place of a category (profession and rank are only used by "prof";
+-- with no rank, any teacher of the profession counts).
+function Places:GoToCategory(key, profession, rank)
     if key == "weapon" then
         -- here "profession" carries the weapon skill (a WEAPONS entry)
         if type(profession) ~= "table" then
@@ -335,6 +402,7 @@ function Places:GoToCategory(key, profession)
         return self:GoToKind("class_" .. token, "Class trainer")
     elseif key == "prof" then
         if not profession then Say("Say which profession, for example /xxr go mining.") return false end
+        if rank then return self:GoToRank(profession, rank) end
         return self:GoToKind("prof_" .. profession, profession .. " trainer")
     end
     for _, cat in ipairs(self.CATEGORIES) do
