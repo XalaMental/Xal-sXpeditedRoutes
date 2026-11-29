@@ -128,7 +128,13 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
                 XalsXRDB.duplicateDistanceMigrated = true
             end
             if XalsXRDB.compassArrowStyle == nil then
-                XalsXRDB.compassArrowStyle = "custom4"
+                XalsXRDB.compassArrowStyle = "compass"
+            end
+            -- The Routes compass became the default arrow: move anyone still on the old
+            -- default (the Chevron) to it once. Any other style picked is left alone.
+            if not XalsXRDB.routeCompassAdopted then
+                if XalsXRDB.compassArrowStyle == "custom4" then XalsXRDB.compassArrowStyle = "compass" end
+                XalsXRDB.routeCompassAdopted = true
             end
             if XalsXRDB.arrowScale == nil then
                 XalsXRDB.arrowScale = 1
