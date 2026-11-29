@@ -633,7 +633,7 @@ local function BuildFloatingButtonPanel()
     local Places = addonTable.Places
     if Places and not Places.supported then Places = nil end -- WoW: Forever only
     local placesChecks = {}
-    local placesShowCheck, placesRouterCheck
+    local placesShowCheck, placesRouterCheck, placesCompassCheck, pathStyleButtons
     if Places then
         local placesDiv = AddDivider(floatingPanel, fadeDesc, -14)
         local placesHeader = AddSection(floatingPanel, placesDiv, "Places button")
@@ -647,10 +647,30 @@ local function BuildFloatingButtonPanel()
         local resetPlacesBtn = CreateButton(floatingPanel, showDesc, 0, -10, "Reset Places Position", 200, function()
             Places:ResetButtonPosition()
         end)
+        -- The family compass (PlacesArrow.lua) and how it draws the walk, each style shown.
+        local Compass = addonTable.PlacesArrow
+        local compassDesc
+        compassDesc, placesCompassCheck = AddToggle(floatingPanel, resetPlacesBtn, -14,
+            "Places compass",
+            "An arrow circles the Routes map to point the way, with the yards and the place underneath, and the walk is drawn on your world map and minimap. Drag it to move it; right-click it to cancel. With Shortest Path Forever it follows the walking path, and Polestar's arrow carries on beside it.",
+            function(self) Compass:SetEnabled(self:GetChecked() and true or false) end)
+        local styleGrid
+        pathStyleButtons, styleGrid = AddPickerGrid(floatingPanel, compassDesc, -10,
+            { "line", "dots" }, { line = "Line", dots = "Dots" }, 2, 200, 44,
+            function(key) Compass:SetPathStyle(key) end)
+        -- Each button shows the path it draws, beside its name.
+        for styleKey, styleBtn in pairs(pathStyleButtons) do
+            local picture = CreateFrame("Frame", nil, styleBtn)
+            picture:SetSize(120, 30)
+            picture:SetPoint("RIGHT", styleBtn, "RIGHT", -8, 0)
+            Compass:PreviewPath(picture, styleKey)
+            styleBtn.label:ClearAllPoints()
+            styleBtn.label:SetPoint("LEFT", styleBtn, "LEFT", 12, 0)
+        end
         local routerDesc
-        routerDesc, placesRouterCheck = AddToggle(floatingPanel, resetPlacesBtn, -14,
+        routerDesc, placesRouterCheck = AddToggle(floatingPanel, styleGrid, -14,
             "Use Shortest Path Forever's route",
-            "If you have Shortest Path Forever, it plans the walking route (round mountains, through gates, flights and boats) and draws it, and our straight arrow stays off. Without it, or with this off, you get our straight arrow.",
+            "Used when the Places compass is off. Shortest Path Forever plans the walking route (round mountains, through gates, flights and boats) and draws it, and our straight arrow stays off. Without it, or with this off, you get our straight arrow.",
             function(self) Places:SetUseRouter(self:GetChecked() and true or false) end)
         local listHeader = AddNote(floatingPanel, routerDesc, -14,
             "Show these in the honeycomb:")
@@ -675,6 +695,10 @@ local function BuildFloatingButtonPanel()
                 placesRouterCheck:SetChecked(not (saved and saved.noRouter))
             end
             for key, check in pairs(placesChecks) do check:SetChecked(Places:IsEnabled(key)) end
+            local Compass = addonTable.PlacesArrow
+            placesCompassCheck:SetChecked(Compass:IsEnabled())
+            local pathStyle = Compass:GetPathStyle()
+            for key, button in pairs(pathStyleButtons) do button:SetSelected(key == pathStyle) end
         end
         helperButtonCheck:SetChecked(not (XalsXRDB and XalsXRDB.showHelperButton == false))
         scaleSlider:Sync(math.floor(((XalsXRDB and XalsXRDB.helperButtonScale) or 1) * 100 + 0.5))
@@ -709,8 +733,17 @@ local function BuildWaypointPanel()
     -- Each button shows the arrow itself (the same texture the compass uses) beside
     -- its name, so you can see what you're picking.
     for styleKey, styleBtn in pairs(arrowStyleButtons) do
-        local preview = styleBtn:CreateTexture(nil, "ARTWORK")
-        preview:SetTexture(Beacon.ARROW_TEXTURES[styleKey])
+        local preview
+        if styleKey == "compass" then
+            -- The compass itself, small, with its arrowhead off to one side.
+            preview = CreateFrame("Frame", nil, styleBtn)
+            local small = addonTable.FamilyCompass.New(preview, addonTable.FamilyCompass.ROUTE_CENTER, false)
+            small:Layout(0.25)
+            small:Point(2.4) -- lower left, clear of the name
+        else
+            preview = styleBtn:CreateTexture(nil, "ARTWORK")
+            preview:SetTexture(Beacon.ARROW_TEXTURES[styleKey])
+        end
         preview:SetSize(32, 32)
         preview:SetPoint("LEFT", styleBtn, "LEFT", 6, 0)
         styleBtn.label:ClearAllPoints()
@@ -816,7 +849,7 @@ local function BuildWaypointPanel()
             local current = Sounds:GetKey(event)
             for key, btn in pairs(controls.buttons) do btn:SetSelected(key == current) end
         end
-        local currentArrowStyle = (XalsXRDB and XalsXRDB.compassArrowStyle) or "custom4"
+        local currentArrowStyle = (XalsXRDB and XalsXRDB.compassArrowStyle) or "compass"
         for styleKey, styleBtn in pairs(arrowStyleButtons) do
             styleBtn:SetSelected(styleKey == currentArrowStyle)
         end
