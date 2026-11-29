@@ -33,6 +33,7 @@ API.lua
 NodeLogger.lua
 Sounds.lua
 PathPlanner.lua
+FamilyCompass.lua
 Beacon.lua
 RouteLine.lua
 ShortestRoute.lua
