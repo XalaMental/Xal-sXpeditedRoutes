@@ -1,5 +1,16 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.2.1 - November 29, 2026
+
+---
+
+Just a little one this time. After a second look, a few of the icons didn't quite match what I'd pictured in my head, so I went back and changed them. Thanks for being part of the Xal family - hope you like them.
+
+### 🎨 Changed
+- **Flight (WoW: Forever)** - a new gryphon head.
+- **Mailbox (WoW: Forever)** - now a sealed envelope.
+- **Food and Drink (WoW: Forever)** - a richer spread, with a bottle for the drink side.
+
 ## 3.2.0 - November 29, 2026
 
 ---
