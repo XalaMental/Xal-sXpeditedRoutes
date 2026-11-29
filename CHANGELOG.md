@@ -1,5 +1,19 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.2.0 - November 29, 2026
+
+---
+
+I was standing right next to a stable master on Zephras Isle while Places insisted there wasn't one around, and that wasn't going to fly. So I went back through the new Skyborn areas and the rest of Forever and filled in what was missing. While I was at it, I added the other vendors you end up hunting for, plus a pet trainer for the hunters. Thanks for being part of the Xal family - hope it saves you some running around.
+
+### 🆕 New
+- **Vendors (WoW: Forever)** - a new cell in the Places honeycomb that opens General Goods, Food and Drink, Reagents and Ammo.
+- **Pet trainer (WoW: Forever)** - a Pets cell that shows for hunters.
+
+### 🔧 Fixed
+- **Missing places** - stable masters, bankers, innkeepers, auctioneers and repair vendors in the new Skyborn areas, along with missing places elsewhere, including many cooking fires and mailboxes.
+- **Wrong entries** - three trainers were marked for the wrong faction, and a druid trainer was listed as a banker.
+
 ## 3.1.0 - November 29, 2026
 
 ---
