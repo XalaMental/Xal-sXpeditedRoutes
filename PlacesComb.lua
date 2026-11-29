@@ -3,10 +3,10 @@
 --
 -- The Places button (Places.lua does the finding): a tavern sign you can drag anywhere.
 -- Clicking it opens a honeycomb to its RIGHT, with the sign as the middle-left cell, so the
--- button can be parked against the left side of the screen. Weapon master and Profession
+-- button can be parked against the left side of the screen. Weapon master, Vendors and Profession
 -- trainer open a second honeycomb in the same spot, and the sign's cell becomes Back.
 -- Picking a profession opens a third with its four ranks.
--- Only the weapons your class can learn are shown, and the professions you have learned get
+-- Only the weapons your class can learn are shown (and the pet trainer only to hunters), and the professions you have learned get
 -- a gold border (green on the Bronze skin, whose frames are already gold). Among the ranks,
 -- the one you learn next has that border and the ones you have are faded and checked.
 --
@@ -29,11 +29,21 @@ local BUTTON_W, BUTTON_H = 60, 56
 local SIGN_SIZE = 60
 
 -- Cells as {column, row} on the hex grid. The sign sits at {-2, 0}.
--- "stable" is first so that it takes the extra cell on top and the rest stay put.
-local MAIN_ORDER = { "stable", "weapon", "auction", "repair", "class", "bank", "forge", "mailbox", "anvil", "prof", "flight", "inn", "fire" }
+-- "stable" is first so that it takes an extra cell on top and the rest stay put.
+local MAIN_ORDER = { "stable", "weapon", "auction", "repair", "vendor", "class", "pet", "bank", "forge", "mailbox", "anvil", "prof", "flight", "inn", "fire" }
 local SHORT = {
     forge = "Forge", anvil = "Anvil", fire = "Fire", mailbox = "Mailbox", inn = "Inn", flight = "Flight",
     stable = "Stable", bank = "Bank", auction = "Auction", repair = "Repair", weapon = "Weapons", class = "Class", prof = "Profession",
+    vendor = "Vendors", pet = "Pets",
+}
+
+-- pictures whose names differ from their cell's key
+local MAIN_ART = { vendor = "vendors", pet = "petmaster" }
+
+-- the cells behind Vendors: picture, and its words on one or two lines
+local VENDOR_ART = {
+    general = { "v_general", "General", "Goods" }, food = { "v_food", "Food and", "Drink" },
+    reagent = { "v_reagent", "Reagents" }, ammo = { "v_ammo", "Ammo" },
 }
 
 local WEAPON_ART = {
@@ -292,7 +302,7 @@ end
 -- Layout and movement
 --------------------------------------------------------------------------------
 -- Three rows opening to the right of the sign, as small as the list allows; more than
--- twelve adds a cell above and below.
+-- twelve adds a cell above and below, and a fifteenth a second one above.
 local function Spots(count)
     local list = {}
     local function Add(column, row)
@@ -308,6 +318,7 @@ local function Spots(count)
     for i = 0, middle - 1 do Add(-1 + i, 0) end
     if count > 12 then Add(1, -2) end
     if count > 13 then Add(-1, 2) end
+    if count > 14 then Add(2, -2) end
     -- reading order: top row first, left to right
     table.sort(list, function(a, b)
         if a.row ~= b.row then return a.row < b.row end
@@ -344,7 +355,7 @@ local function PaintHome()
     end
     if sub then
         sign:Hide()
-        local picture = sub == "tier" and PROF_INFO[tierProf][1] or sub
+        local picture = sub == "tier" and PROF_INFO[tierProf][1] or MAIN_ART[sub] or sub
         PaintContent(home, picture, over and 47 or 44, 10, 28, 9)
         home.halo:Show()
         home.icon:Show()
@@ -475,11 +486,20 @@ local function Entries()
                     Places:GoToCategory("prof", name, i)
                 end }
         end
+    elseif sub == "vendor" then
+        for _, v in ipairs(Places.VENDORS) do
+            local art = VENDOR_ART[v.key]
+            list[#list + 1] = { icon = art[1], first = art[2], second = art[3], click = function()
+                Close()
+                Places:GoToCategory("vendor", v)
+            end }
+        end
     else
+        local hunter = UnitClass and select(2, UnitClass("player")) == "HUNTER"
         for _, key in ipairs(MAIN_ORDER) do
-            if Places:IsEnabled(key) then
-                local more = key == "weapon" or key == "prof"
-                list[#list + 1] = { icon = key, first = SHORT[key], more = more, click = function()
+            if Places:IsEnabled(key) and (key ~= "pet" or hunter) then
+                local more = key == "weapon" or key == "prof" or key == "vendor"
+                list[#list + 1] = { icon = MAIN_ART[key] or key, first = SHORT[key], more = more, click = function()
                     if more then
                         sub = key
                         progress = 0.35
