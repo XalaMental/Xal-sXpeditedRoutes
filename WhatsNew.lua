@@ -27,20 +27,21 @@ local Brand = addonTable.BrandStyle
 -- ── Update this block every release to match CHANGELOG.md ──────
 -- (no "version" field here on purpose - see note above)
 W.WHATS_NEW = {
-    date = "November 27, 2026",
+    date = "December 8, 2026",
     intro = "",
     sections = {
         { heading = "New", items = {
-            "New floating button (WoW: Forever): one letter, M, H or D. Left-click switches tracking; right-click pops out your routes and the Gather Tally. Pick Bordered or Free floating, and one of six effects, on the Floating Button page.",
-            "New Places button (WoW: Forever): a tavern sign that opens a honeycomb to its right, so park it on the left of your screen. Adds stable masters and weapon masters; your learned professions have a gold border.",
-            "Your whole route is drawn as a line on the minimap and world map. With Shortest Path Forever installed it also draws the walking path.",
-            "Tracking (WoW: Forever): turn herb or ore tracking back on after a death, or let Dual switch between the two.",
-            "A new raised look for the settings windows, with pill switches.",
+            "A new look: settings window, floating button, Gather Tally, pop-ups and minimap button.",
+            "Three silver arrows (Open arc, Needle, Ring) and four new map markers.",
+            "Dungeon list (WoW: Forever): only what your level has reached, with Alliance and Horde tabs.",
+            "Herb or ore tracking turns itself back on if it drops off, and a small card tells you (WoW: Forever).",
+            "Places opens piles of cards that show how far the nearest one is, plus Nearest Vendor (WoW: Forever).",
+            "Three new node glows: Wisps, Crystal shards and Aurora (WoW: Forever).",
         } },
         { heading = "Fixed", items = {
-            "The floating button stays off the screen on a character with no gathering profession.",
-            "The node glow only lights up what your character can gather (WoW: Forever).",
-            "No more chat message each time you gather a node you already have.",
+            "Our arrow stays up with TomTom sync or Shortest Path installed.",
+            "A cancelled dungeon waypoint no longer comes back, and right-click removes the map pin.",
+            "The dungeon list columns no longer overlap.",
         } },
     },
 }
@@ -68,14 +69,40 @@ local function GetInstalledVersion()
 end
 
 local FW = 500
-local MAX_FH = 560 -- clamp so an unusually long release note can't run off-screen
+local BANNER_H = 132
+local NOTES_MAX = 360 -- longer notes scroll
+local CARD_W = FW - 40
+
+-- the notes themselves; returns how tall they came out
+local function Notes(body, data, Art)
+    local y = 4
+    if data.intro and data.intro ~= "" then
+        local intro = Art.Paragraph(body, data.intro, 13, "text", CARD_W)
+        intro:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -(y + 8))
+        y = y + math.ceil(intro:GetStringHeight()) + 12
+    end
+    for _, section in ipairs(data.sections or {}) do
+        local name = Art.Raised(body, section.heading, 18)
+        name:SetPoint("TOPLEFT", body, "TOPLEFT", -2, -(y + 8))
+        local line = Art.Rule(body, 2)
+        line:SetPoint("LEFT", name, "RIGHT", 8, 0)
+        line:SetPoint("RIGHT", body, "RIGHT", 0, 0)
+        y = y + 40
+        local card, height = Art.Points(body, section.items or {}, CARD_W)
+        card:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -y)
+        y = y + height + 4
+    end
+    return y + 4
+end
 
 local function BuildFrame(installedVersion)
+    local Art = addonTable.MenuArt
+    local data = W.WHATS_NEW
+
     local f = CreateFrame("Frame", "XalsXRWhatsNewFrame", UIParent)
-    f:SetSize(FW, 360) -- placeholder height; set for real below once content is laid out
-    -- Staggered off dead-center - see the "Default window position" rule
-    -- in the shared brand-style memory.
-    f:SetPoint("CENTER", UIParent, "CENTER", 180, 160)
+    f:SetSize(FW, 360) -- the real height is set once the notes are laid out
+    -- a little off dead centre, so it doesn't sit on the character
+    f:SetPoint("CENTER", UIParent, "CENTER", 180, 100)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:SetMovable(true)
@@ -84,114 +111,88 @@ local function BuildFrame(installedVersion)
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     f:SetClampedToScreen(true)
+    Art.Slice(f, "Window", 12)
 
-    -- Solid dark indigo instead of the swirl background image, orange
-    -- border/titles instead of bronze-gold - same treatment as the
-    -- standalone Settings window, confirmed 2026-09-02 ("I think it looks
-    -- better than the green background").
-    local WINDOW_BG = Brand.WINDOW_BG -- a skin color (the original look is #08070f)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(WINDOW_BG[1], WINDOW_BG[2], WINDOW_BG[3], 1)
+    -- the banner: the scene fading into the window, the bundle, the name and version
+    local banner = Art.Picture(f, "Banner", nil, nil, "BORDER")
+    banner:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
+    banner:SetSize(FW - 6, BANNER_H)
+    banner:SetTexCoord(0, 1, 0.3, 0.65)
+    local fade = f:CreateTexture(nil, "BORDER", nil, 1)
+    fade:SetColorTexture(1, 1, 1, 1)
+    fade:SetPoint("BOTTOMLEFT", banner, "BOTTOMLEFT")
+    fade:SetPoint("BOTTOMRIGHT", banner, "BOTTOMRIGHT")
+    fade:SetHeight(72)
+    local r, g, b = Art.RGB("window")
+    fade:SetGradient("VERTICAL", CreateColor(r, g, b, 1), CreateColor(r, g, b, 0))
 
-    -- Outer window border, at the family-wide inset (1, flush against the
-    -- true outer edge) - color defaults to Brand.DIVIDER_COLOR now (2026-09-20
-    -- standard), no override needed.
-    Brand.DrawBorder(f, 1)
+    local bundle = Art.Picture(f, "Bundle", 122, 122)
+    bundle:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -8)
+    local title = Art.Picture(f, "Title", 230, 230 * 158 / 1250)
+    title:SetPoint("TOPLEFT", f, "TOPLEFT", 150, -30)
+    local head = Art.Raised(f, "What's New", 32)
+    head:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -2, -2)
+    local version = Art.Words(f, "Version " .. installedVersion
+        .. (data.date and ("  \194\183  " .. data.date) or ""), 12, "blurb", true)
+    version:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 4, -4)
 
-    local data = W.WHATS_NEW
-    -- Recolored to Brand.HEADER_COLOR (2026-09-20 family-wide standard for a
-    -- window's main title) - was Brand.ACCENT_ORANGE.
-    local mainTitle = Brand.Title(f, "What's New", 26, "TOP", f, "TOP", 0, -24)
-    mainTitle:SetTextColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
+    local discord = Brand.MakeDiscordLogoLink(f, 100)
+    discord:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, -12)
 
-    -- "installedVersion" is the REAL live version (from CheckAndShow), not a
-    -- hand-typed field - it always matches whatever actually got tagged.
-    local verLine = Brand.FS(f, "Version " .. installedVersion .. (data.date and ("  ·  " .. data.date) or ""),
-        Brand.BODY_FONT_PATH, 12, "", Brand.DESC_COLOR[1], Brand.DESC_COLOR[2], Brand.DESC_COLOR[3])
-    verLine:SetPoint("TOP", f, "TOP", 0, -58)
-    verLine:SetJustifyH("CENTER")
+    local line = Art.Picture(f, "HeaderLine")
+    line:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -(BANNER_H + 3))
+    line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -18, -(BANNER_H + 3))
+    line:SetHeight(2)
 
-    -- The ONE header divider directly under the main title - uses
-    -- DrawHeaderDivider (2026-09-20), not the muted Brand.DrawDivider.
-    Brand.DrawHeaderDivider(f, 30, 78, FW - 60)
+    local scroll = CreateFrame("ScrollFrame", nil, f)
+    scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -(BANNER_H + 5))
+    scroll:SetWidth(CARD_W)
+    local body = CreateFrame("Frame", nil, scroll)
+    body:SetSize(CARD_W, 10)
+    scroll:SetScrollChild(body)
+    local tall = Notes(body, data, Art)
+    local shown = math.min(tall, NOTES_MAX)
+    body:SetHeight(tall)
+    scroll:SetHeight(shown)
 
-    -- Standing link, every splash regardless of that version's content -
-    -- not part of the release notes themselves.
-    local discordLink = Brand.MakeDiscordLink(f)
-    discordLink:SetPoint("TOPRIGHT", f, "TOPRIGHT", -20, -20)
-
-    local y = 92
-    if data.intro and data.intro ~= "" then
-        local intro = Brand.FS(f, data.intro, Brand.BODY_FONT_PATH, 13, "",
-            Brand.BODY_COLOR[1], Brand.BODY_COLOR[2], Brand.BODY_COLOR[3])
-        intro:SetPoint("TOPLEFT", f, "TOPLEFT", 30, -y)
-        intro:SetWidth(FW - 60)
-        intro:SetJustifyH("LEFT")
-        intro:SetWordWrap(true)
-        y = y + (intro:GetStringHeight() or 18) + 14
-    end
-
-    for _, section in ipairs(data.sections or {}) do
-        -- Genuinely bold - Brand.TITLE_FONT_PATH (Cinzel Bold) with the
-        -- same drop-shadow treatment as the "What's New" title itself, not
-        -- a regular-weight font with an "OUTLINE" flag (that draws a
-        -- stroke, it doesn't make a font bold). Called out directly
-        -- 2026-08-17 - the previous version LOOKED like styled text, not an
-        -- actual bold heading.
-        local sectionTitle = Brand.Title(f, section.heading, 18, "TOPLEFT", f, "TOPLEFT", 30, -y)
-        sectionTitle:SetTextColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
-        y = y + 26
-        Brand.DrawDivider(f, 30, y, FW - 60)
-        y = y + 18 -- the 3D divider is 10 tall
-
-        for _, item in ipairs(section.items or {}) do
-            local bullet = Brand.FS(f, "-  " .. item, Brand.BODY_FONT_PATH, 13, "",
-                Brand.BODY_COLOR[1], Brand.BODY_COLOR[2], Brand.BODY_COLOR[3])
-            bullet:SetPoint("TOPLEFT", f, "TOPLEFT", 36, -y)
-            bullet:SetWidth(FW - 76)
-            bullet:SetJustifyH("LEFT")
-            bullet:SetWordWrap(true)
-            y = y + (bullet:GetStringHeight() or 18) + 6
+    if tall > shown then
+        local thumb = f:CreateTexture(nil, "OVERLAY")
+        thumb:SetColorTexture(0.42, 0.43, 0.47, 1)
+        thumb:SetSize(4, math.max(30, shown * shown / tall))
+        local function Place(offset)
+            thumb:ClearAllPoints()
+            thumb:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 8,
+                -(shown - thumb:GetHeight()) * offset / (tall - shown))
         end
-        y = y + 10
+        Place(0)
+        scroll:EnableMouseWheel(true)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local offset = math.max(0, math.min(tall - shown, self:GetVerticalScroll() - delta * 40))
+            self:SetVerticalScroll(offset)
+            Place(offset)
+        end)
     end
 
-    -- Optional second button for a version that needs the player to actually
-    -- do something, not just read about it (e.g. the TomTom-default change).
-    -- Same splash for everyone, new installs included - it's harmless for a
-    -- new player to see "open TomTom Settings" even though they were
-    -- already auto-defaulted, the checkbox is just already checked.
-    -- Simplified 2026-08-17 - was conditional on tomtomSyncEnabled, cut
-    -- because it doesn't need to be.
+    -- A second button for a version where the player has something to go and do.
     local action = data.actionButton
-
+    local row = CreateFrame("Frame", nil, f)
+    row:SetHeight(32)
+    row:SetPoint("BOTTOM", f, "BOTTOM", 0, 16)
+    local close = Art.Button(row, "Got it", function() f:Hide() end)
+    close:SetWidth(math.max(120, close:GetWidth()))
+    close:SetPoint("RIGHT", row, "RIGHT")
+    local width = close:GetWidth()
     if action then
-        local actionBtn = Brand.MakeButton(f, action.label, 190, 28, function()
+        local go = Art.Button(row, action.label, function()
             f:Hide()
             if action.onClick then action.onClick() end
         end)
-        actionBtn:SetPoint("BOTTOM", f, "BOTTOM", -100, 18)
-
-        local closeBtn = Brand.MakeButton(f, "Got it", 110, 28, function()
-            f:Hide()
-        end)
-        closeBtn:SetPoint("BOTTOM", f, "BOTTOM", 100, 18)
-    else
-        local closeBtn = Brand.MakeButton(f, "Got it", 110, 28, function()
-            f:Hide()
-        end)
-        closeBtn:SetPoint("BOTTOM", f, "BOTTOM", 0, 18)
+        go:SetPoint("LEFT", row, "LEFT")
+        width = width + go:GetWidth() + 14
     end
+    row:SetWidth(width)
 
-    -- Size the frame to its ACTUAL content (y = how far the layout got, plus
-    -- room for the close button + bottom padding) instead of a guessed fixed
-    -- height - a longer release's content would otherwise clip or overlap
-    -- the button. BOTTOM-anchored elements (the button, the border/background,
-    -- both resize-safe) re-settle automatically once the frame's real size
-    -- is set.
-    f:SetHeight(math.min(y + 56, MAX_FH))
-
+    f:SetHeight(BANNER_H + 5 + shown + 60)
     return f
 end
 
