@@ -384,17 +384,27 @@ end
 
 --------------------------------------------------------------------------------
 -- Haul window
+--
+-- No backdrop: the bundle and "Gather Tally" at the top, a silver line, then one row
+-- per item floating over the world, edged in its quality color. Words carry a dark
+-- outline and shadow so they stand off any ground.
 --------------------------------------------------------------------------------
 
-local FRAME_WIDTH = 260
+local FRAME_WIDTH = 270
 local HEADER_HEIGHT = 52
-local FOOTER_PAD = 12
+local ROWS_TOP = HEADER_HEIGHT + 11
+local ROW_HEIGHT = 36
 local MAX_ROWS = 15 -- cap the list; anything past this collapses into a "+N more" line
+local FADE_END = 148 -- where a row's top edge reaches full strength
+local CHAMFER = 8
+local FLASH_TIME = 0.5
 
--- Whether the header is collapsed to just its title bar (title, total
--- count, Close) - toggled by clicking the title. Module-level, not
--- persisted, resets each login.
-local compactMinimized = false
+local WHITE = { 1, 1, 1 }
+local EMERALD = { 0.31, 0.78, 0.47 }
+
+-- Whether the window is folded to just its header - toggled by clicking the title.
+-- Not saved; resets each login.
+local folded = false
 
 -- Pulls the item-quality color out of a colored item link - either the
 -- classic |cffRRGGBB hex form or the newer |cnIQ<n>: indexed form (looked
@@ -419,19 +429,185 @@ local function GetLinkColor(link)
 end
 
 -- Pulls the plain visible name out of a colored item link ("[Refulgent
--- Copper Ore]" -> "Refulgent Copper Ore"). Compact's rows color the whole
--- name via SetTextColor from GetLinkColor above instead of relying on the
--- link's own embedded |c color codes, so they need the bare text here.
+-- Copper Ore]" -> "Refulgent Copper Ore"); the row colors it itself.
 local function GetItemNameFromLink(link)
     if not link then return nil end
     return link:match("%[(.-)%]")
 end
 
+-- words that float over the world
+local function Floating(parent, font, size, color)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFont(font, size, "OUTLINE")
+    fs:SetTextColor(color[1], color[2], color[3], 1)
+    fs:SetShadowColor(0, 0, 0, 1)
+    fs:SetShadowOffset(2, -2)
+    fs:SetJustifyH("LEFT")
+    return fs
+end
+
+-- The bundle, the raised emerald title, the time and item count, and the silver line.
+local function BuildHeader(parent)
+    local Art = addonTable.MenuArt
+    local head = {}
+
+    head.bundle = Art.Picture(parent, "Bundle", HEADER_HEIGHT, HEADER_HEIGHT)
+    head.bundle:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+
+    -- two dark green copies under the title give its letters some depth
+    local function Title(color, drop, flags)
+        local fs = parent:CreateFontString(nil, "OVERLAY")
+        fs:SetFont(Brand.TITLE_FONT_PATH, 19, flags or "")
+        fs:SetTextColor(color[1], color[2], color[3], 1)
+        fs:SetText("Gather Tally")
+        fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 61, -7 - drop)
+        return fs
+    end
+    local shadow = Title({ 0, 0, 0 }, 3, "THICKOUTLINE")
+    shadow:SetAlpha(0.8)
+    Title({ 0.05, 0.18, 0.11 }, 2)
+    head.title = Title(EMERALD, 0, "OUTLINE")
+
+    head.time = Floating(parent, Brand.BODY_SEMIBOLD_FONT_PATH, 12, { 0.91, 0.93, 0.95 })
+    head.time:SetPoint("TOPLEFT", parent, "TOPLEFT", 61, -33)
+    head.diamond = parent:CreateTexture(nil, "OVERLAY")
+    head.diamond:SetColorTexture(EMERALD[1], EMERALD[2], EMERALD[3], 1)
+    head.diamond:SetSize(5, 5)
+    head.diamond:SetRotation(math.pi / 4)
+    head.diamond:SetPoint("LEFT", head.time, "RIGHT", 9, 0)
+    head.count = Floating(parent, Brand.BODY_SEMIBOLD_FONT_PATH, 12, { 0.91, 0.93, 0.95 })
+
+    head.line = Art.Rule(parent, 2)
+    head.line:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(HEADER_HEIGHT + 6))
+    head.line:SetWidth(FRAME_WIDTH)
+
+    -- time is left out when it is nil
+    function head:Set(time, total)
+        self.time:SetText(time or "")
+        self.time:SetShown(time ~= nil)
+        self.diamond:SetShown(time ~= nil)
+        self.count:ClearAllPoints()
+        if time then
+            self.count:SetPoint("LEFT", self.time, "RIGHT", 24, 0)
+        else
+            self.count:SetPoint("TOPLEFT", parent, "TOPLEFT", 61, -33)
+        end
+        self.count:SetText(string.format("%d item%s", total, total == 1 and "" or "s"))
+    end
+
+    return head
+end
+
+-- one edge segment of a row, from (x1,y1) to (x2,y2) off its top left corner
+local function EdgeBar(row, x1, y1, x2, y2)
+    local tex = row:CreateTexture(nil, "ARTWORK")
+    local dx, dy = x2 - x1, y2 - y1
+    tex:SetSize(math.max(math.sqrt(dx * dx + dy * dy), 0.1), 2)
+    tex:SetPoint("CENTER", row, "TOPLEFT", (x1 + x2) / 2, (y1 + y2) / 2)
+    tex:SetColorTexture(1, 1, 1, 1)
+    tex:SetRotation(math.atan2(dy, dx))
+    return tex
+end
+
+local function Shade(tex, direction, from, fromAlpha, to, toAlpha)
+    tex:SetGradient(direction, CreateColor(from[1], from[2], from[3], fromAlpha), CreateColor(to[1], to[2], to[3], toAlpha))
+end
+
+-- A row: the item's icon in a square of its quality color, its name, and how many.
+-- The quality color also runs across the top, cuts the corner and drops down the right.
+local function BuildRow(parent)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(FRAME_WIDTH, ROW_HEIGHT)
+
+    local fade = row:CreateTexture(nil, "ARTWORK")
+    fade:SetColorTexture(1, 1, 1, 1)
+    fade:SetPoint("TOPLEFT", row, "TOPLEFT", 2, -1)
+    fade:SetSize(FADE_END - 2, 2)
+    local right = FRAME_WIDTH - 1
+    local solid = EdgeBar(row, FADE_END, -2, right - CHAMFER, -2)
+    local corner = EdgeBar(row, right - CHAMFER, -2, right, -2 - CHAMFER)
+    local drop = EdgeBar(row, right, -2 - CHAMFER, right, -19)
+
+    local ring = row:CreateTexture(nil, "BACKGROUND")
+    ring:SetColorTexture(1, 1, 1, 1)
+    ring:SetSize(28, 28)
+    ring:SetPoint("TOPLEFT", row, "TOPLEFT", 3, -6)
+    local back = row:CreateTexture(nil, "BORDER")
+    back:SetColorTexture(0.05, 0.06, 0.07, 1)
+    back:SetSize(24, 24)
+    back:SetPoint("CENTER", ring, "CENTER")
+    local icon = row:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(22, 22)
+    icon:SetPoint("CENTER", ring, "CENTER")
+
+    local count = Floating(row, Brand.BODY_SEMIBOLD_FONT_PATH, 15, WHITE)
+    count:SetPoint("RIGHT", row, "TOPRIGHT", -8, -20)
+    local name = Floating(row, Brand.BODY_FONT_PATH, 13, WHITE)
+    name:SetPoint("LEFT", ring, "RIGHT", 9, 0)
+    name:SetPoint("RIGHT", count, "LEFT", -8, 0)
+    name:SetWordWrap(false)
+
+    local parts = { fade, solid, corner, drop, ring, back, icon }
+
+    function row:SetItem(texture, text, number, r, g, b, crop)
+        for _, part in ipairs(parts) do part:Show() end
+        local q = { r, g, b }
+        Shade(fade, "HORIZONTAL", q, 0, q, 1)
+        for _, bar in ipairs({ solid, corner, drop }) do bar:SetVertexColor(r, g, b, 1) end
+        Shade(ring, "VERTICAL", { r * 0.35, g * 0.35, b * 0.35 }, 1, { (r + 1) / 2, (g + 1) / 2, (b + 1) / 2 }, 1)
+        icon:SetTexture(texture)
+        if crop then icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) else icon:SetTexCoord(0, 1, 0, 1) end
+        name:ClearAllPoints()
+        name:SetPoint("LEFT", ring, "RIGHT", 9, 0)
+        name:SetPoint("RIGHT", count, "LEFT", -8, 0)
+        name:SetTextColor(r, g, b)
+        name:SetText(text)
+        count:SetText("x" .. number)
+    end
+
+    -- a line of words alone: "nothing yet" and "+N more"
+    function row:SetPlain(text)
+        for _, part in ipairs(parts) do part:Hide() end
+        name:ClearAllPoints()
+        name:SetPoint("LEFT", row, "LEFT", 5, 0)
+        name:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        name:SetTextColor(0.76, 0.78, 0.82)
+        name:SetText(text)
+        count:SetText("")
+        self.link = nil
+    end
+
+    -- the number turns emerald for a moment when it goes up
+    function row:Flash()
+        local began = GetTime()
+        count:SetTextColor(EMERALD[1], EMERALD[2], EMERALD[3])
+        self:SetScript("OnUpdate", function(me)
+            local t = (GetTime() - began) / FLASH_TIME
+            if t < 1 then return end
+            count:SetTextColor(1, 1, 1)
+            me:SetScript("OnUpdate", nil)
+        end)
+    end
+
+    return row
+end
+
+local function CloseText(parent, onClick)
+    local close = CreateFrame("Button", nil, parent)
+    local label = Floating(close, Brand.TITLE_FONT_PATH, 12, { 0.89, 0.91, 0.93 })
+    label:SetText("Close")
+    label:SetPoint("CENTER")
+    close:SetSize(math.ceil(label:GetStringWidth()) + 6, 18)
+    close:SetScript("OnEnter", function() label:SetTextColor(EMERALD[1], EMERALD[2], EMERALD[3]) end)
+    close:SetScript("OnLeave", function() label:SetTextColor(0.89, 0.91, 0.93) end)
+    close:SetScript("OnClick", onClick)
+    close:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -6)
+    return close
+end
+
 local function BuildFrame()
-    local template = BackdropTemplateMixin and "BackdropTemplate" or nil
-    frame = CreateFrame("Frame", "XalsXRHaulFrame", UIParent, template)
-    frame:SetWidth(FRAME_WIDTH)
-    frame:SetHeight(HEADER_HEIGHT + FOOTER_PAD)
+    frame = CreateFrame("Frame", "XalsXRHaulFrame", UIParent)
+    frame:SetSize(FRAME_WIDTH, ROWS_TOP)
     frame:SetFrameStrata("HIGH")
     frame:SetClampedToScreen(true)
 
@@ -455,59 +631,24 @@ local function BuildFrame()
     frame:ClearAllPoints()
     frame:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
 
-    -- Gather Tally's own top buffer, wider than the standard Brand.SAFE_MARGIN
-    -- (14px) - this window runs smaller than the other custom panels, so the
-    -- background art's own framing eats into that margin and reads cramped
-    -- at the standard value. Flagged directly 2026-08-17.
-    local TALLY_TOP_MARGIN = 20
+    frame.head = BuildHeader(frame)
 
-    -- Same title treatment for both styles - only the color changes
-    -- (ApplyTallyStyle). This is the addon's one shared branded title look;
-    -- the floating helper's "Gather" text was changed to match THIS font
-    -- and shadow, not the other way around. Confirmed 2026-09-02.
-    local title = Brand.Title(frame, "Gather Tally", 15, "TOPLEFT", frame, "TOPLEFT", TALLY_TOP_MARGIN, -TALLY_TOP_MARGIN)
-    title:SetJustifyH("LEFT")
-    frame.title = title
-
-    -- Clicking the title toggles minimized/expanded. A plain FontString
-    -- can't take clicks on its own, so a transparent Button sits over it
-    -- instead - sized to the actual rendered text so the hit area doesn't
-    -- cover the whole header row.
-    local titleClick = CreateFrame("Button", nil, frame)
-    titleClick:SetPoint("TOPLEFT", title, "TOPLEFT", 0, 0)
-    titleClick:SetSize(math.max(1, title:GetStringWidth()), 18)
-    titleClick:SetScript("OnClick", function()
-        compactMinimized = not compactMinimized
+    -- Clicking the title folds the list away and back. A FontString can't take
+    -- clicks, so a see-through button sits over it.
+    local fold = CreateFrame("Button", nil, frame)
+    fold:SetPoint("TOPLEFT", frame.head.title, "TOPLEFT", 0, 2)
+    fold:SetSize(math.max(1, frame.head.title:GetStringWidth()), 22)
+    fold:SetScript("OnClick", function()
+        folded = not folded
         RunTracker:Render()
     end)
-    frame.titleClick = titleClick
 
-    local subtitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-    -- Bounded on the right too (unlike before) - a long timer+count string
-    -- ("Route complete - 1:23:45 - 99 items") had nothing stopping it from
-    -- drawing straight past the window's right edge. Found during the
-    -- 2026-08-17 border audit, not yet seen live.
-    subtitle:SetPoint("RIGHT", frame, "RIGHT", -TALLY_TOP_MARGIN, 0)
-    subtitle:SetJustifyH("LEFT")
-    -- WordWrap has to stay ON here - WoW only actually respects a
-    -- FontString's anchor-derived width when wrap is enabled; with it off,
-    -- text just draws straight past the bounds regardless of anchors.
-    subtitle:SetWordWrap(true)
-    subtitle:SetTextColor(Brand.GOLD[1], Brand.GOLD[2], Brand.GOLD[3])
-    frame.subtitle = subtitle
-
-    -- Text-link style close ("Close" in accent gold), not a boxed button -
-    -- confirmed preference 2026-08-16, matches every other window now.
-    local close = Brand.MakeCloseButton(frame, function()
+    CloseText(frame, function()
         -- Closing a manual (Gather-button) session ends it - stops tallying/timing.
         -- A route session just hides; PathPlanner is what ends that one.
         if RunTracker.sessionKind == "manual" then RunTracker:EndRun() end
         frame:Hide()
     end)
-    PixelUtil.SetPoint(close, "TOPRIGHT", frame, "TOPRIGHT", -TALLY_TOP_MARGIN, -TALLY_TOP_MARGIN)
-    frame.close = close
-    frame.TALLY_TOP_MARGIN = TALLY_TOP_MARGIN
 
     -- Ticks the live timer while a session is active and the window is open.
     frame:SetScript("OnUpdate", function(self, elapsed)
@@ -520,76 +661,16 @@ local function BuildFrame()
         end
     end)
 
-    frame.compactRows = {}
+    frame.rows = {}
     return frame
 end
 
--- The item row: icon on the left, name + count on the right, no shared
--- background - each is its own standalone popup rather than a row in a
--- list box. The item-quality color runs across the top, cuts across the
--- corner at an angle (a chamfer - WoW can't draw an actual rounded curve on
--- a flat-color texture the way the mockup's CSS could), then continues
--- halfway down the right edge. The icon also gets a thin colored square
--- behind it as a border. Confirmed 2026-09-01.
-local COMPACT_ROW_HEIGHT = 34
-local COMPACT_ICON_SIZE = 22
-local COMPACT_ROW_WIDTH = FRAME_WIDTH - 24
-local COMPACT_CHAMFER = 8
-local COMPACT_BORDER_THICKNESS = 2
-
--- Positions+rotates a texture to form a line from (x1,y1) to (x2,y2), offsets
--- in WoW's own y-up space, relative to row's TOPLEFT corner - same technique
--- QuickButton.lua's hollow-X icons use, just anchored from a corner instead
--- of a center.
-local function PlaceRowBar(row, tex, x1, y1, x2, y2, thickness, color)
-    local dx, dy = x2 - x1, y2 - y1
-    local length = math.max(math.sqrt(dx * dx + dy * dy), 0.1)
-    local angle = math.atan2(dy, dx)
-    tex:ClearAllPoints()
-    tex:SetSize(length, thickness)
-    tex:SetPoint("CENTER", row, "TOPLEFT", (x1 + x2) / 2, (y1 + y2) / 2)
-    tex:SetRotation(angle)
-    tex:SetColorTexture(color[1], color[2], color[3], 1)
-    tex:Show()
-end
-
-local function AcquireCompactRow(index)
-    local row = frame.compactRows[index]
+local function AcquireRow(index)
+    local row = frame.rows[index]
     if row then return row end
 
-    row = CreateFrame("Frame", nil, frame)
-    row:SetHeight(COMPACT_ROW_HEIGHT)
-
-    row.topBar = row:CreateTexture(nil, "ARTWORK")
-    row.diagonalBar = row:CreateTexture(nil, "ARTWORK")
-    row.rightBar = row:CreateTexture(nil, "ARTWORK")
-
-    row.iconBorder = row:CreateTexture(nil, "BACKGROUND")
-    row.iconBorder:SetSize(COMPACT_ICON_SIZE + 4, COMPACT_ICON_SIZE + 4)
-
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(COMPACT_ICON_SIZE, COMPACT_ICON_SIZE)
-    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -8)
-    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    row.iconBorder:SetPoint("CENTER", row.icon, "CENTER", 0, 0)
-
-    row.count = row:CreateFontString(nil, "OVERLAY")
-    row.count:SetFont(Brand.BODY_FONT_PATH, 12, "")
-    row.count:SetTextColor(0.92, 0.88, 0.76, 1)
-    row.count:SetShadowColor(0, 0, 0, 1)
-    row.count:SetShadowOffset(2, -2)
-    row.count:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -10)
-    row.count:SetJustifyH("RIGHT")
-
-    row.name = row:CreateFontString(nil, "OVERLAY")
-    row.name:SetFont(Brand.BODY_FONT_PATH, 13, "")
-    row.name:SetShadowColor(0, 0, 0, 1)
-    row.name:SetShadowOffset(2, -2)
-    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-    row.name:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
-    row.name:SetJustifyH("LEFT")
-    row.name:SetWordWrap(false)
-
+    row = BuildRow(frame)
+    row:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(ROWS_TOP + (index - 1) * ROW_HEIGHT))
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
         if not self.link then return end
@@ -598,169 +679,97 @@ local function AcquireCompactRow(index)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- rows are dragged along with the window
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnDragStart", function() frame:StartMoving() end)
+    row:SetScript("OnDragStop", function() frame:GetScript("OnDragStop")(frame) end)
 
-    frame.compactRows[index] = row
+    frame.rows[index] = row
     return row
 end
 
--- Recolors the title/subtitle. Kept as its own function (rather than inlined
--- at the two call sites) since it used to also toggle background/border
--- visibility between styles - that branch is gone now that this is the only
--- style, but the header still needs recoloring on init and on every render.
-local function ApplyTallyStyle()
-    frame.title:SetTextColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
-    frame.subtitle:SetTextColor(Brand.HEADER_COLOR[1], Brand.HEADER_COLOR[2], Brand.HEADER_COLOR[3])
-end
-
--- Called when the skin changes: recolors the header and the Close link right
--- away (the item rows float over the game world and keep their own colors).
-function RunTracker:ApplySkin()
-    if not frame then return end
-    ApplyTallyStyle()
-    if frame.close and frame.close.label then
-        frame.close.label:SetTextColor(Brand.ACCENT[1], Brand.ACCENT[2], Brand.ACCENT[3], 1)
-    end
-end
-
--- Builds the subtitle text - the "Gather Tally" title already says what this
--- is (confirmed 2026-09-01, "it already says gather tally, gathered is
--- redundant"), so this just shows the timer (if enabled) and the count.
-local function BuildSubtitleText(totalItems)
+-- the timer's text, when the player turned that timer on
+local function TimerText()
     local kind = (RunTracker.active and RunTracker.sessionKind) or RunTracker.lastKind
     local showTimer = (kind == "route" and XalsXRDB and XalsXRDB.haulRouteTimer)
         or (kind == "manual" and XalsXRDB and XalsXRDB.haulGatherTimer)
-    local duration = RunTracker.active and (time() - RunTracker.startTime) or (RunTracker.runDuration or 0)
-    local countText = string.format("%d item%s", totalItems, totalItems == 1 and "" or "s")
-
-    local parts = {}
-    if showTimer then parts[#parts + 1] = FormatDuration(duration) end
-    parts[#parts + 1] = countText
-    return table.concat(parts, "  -  ")
-end
-
--- Renders the tally as a flat list (no per-profession headers/grouping),
--- each item its own standalone borderless popup. Collapses to just the
--- header bar when compactMinimized is set (toggled by clicking the title).
-local function RenderCompact()
-    local flat = {}
-    local totalItems = 0
-    for _, entry in pairs(RunTracker.tally) do
-        table.insert(flat, entry)
-        totalItems = totalItems + entry.count
-    end
-    table.sort(flat, function(a, b)
-        if a.count ~= b.count then return a.count > b.count end
-        return (a.link or "") < (b.link or "")
-    end)
-
-    frame.subtitle:SetText(BuildSubtitleText(totalItems))
-
-    if compactMinimized then
-        for _, row in ipairs(frame.compactRows) do row:Hide() end
-
-        frame.subtitle:ClearAllPoints()
-        frame.subtitle:SetPoint("LEFT", frame.title, "RIGHT", 10, 0)
-        frame.close:ClearAllPoints()
-        frame.close:SetPoint("LEFT", frame.subtitle, "RIGHT", 14, 0)
-
-        frame:SetHeight(frame.TALLY_TOP_MARGIN * 2 + 16)
-        return
-    end
-
-    -- Expanded: header stays in its normal two-line spot, item popups drop
-    -- down below it.
-    frame.subtitle:ClearAllPoints()
-    frame.subtitle:SetPoint("TOPLEFT", frame.title, "BOTTOMLEFT", 0, -4)
-    frame.subtitle:SetPoint("RIGHT", frame, "RIGHT", -frame.TALLY_TOP_MARGIN, 0)
-    frame.close:ClearAllPoints()
-    PixelUtil.SetPoint(frame.close, "TOPRIGHT", frame, "TOPRIGHT", -frame.TALLY_TOP_MARGIN, -frame.TALLY_TOP_MARGIN)
-
-    local contentY = HEADER_HEIGHT
-    local rowIndex = 0
-    local shown = 0
-
-    -- Plain single-line top bar for the two utility rows (empty state, "+N
-    -- more") - no chamfer, no icon border, they're not real items.
-    local function ShowUtilityRow(row, text)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -contentY)
-        row:SetWidth(COMPACT_ROW_WIDTH)
-        PlaceRowBar(row, row.topBar, 0, -1, COMPACT_ROW_WIDTH, -1, COMPACT_BORDER_THICKNESS, { 0.5, 0.5, 0.5 })
-        row.diagonalBar:Hide()
-        row.rightBar:Hide()
-        row.iconBorder:Hide()
-        row.icon:Hide()
-        row.name:ClearAllPoints()
-        row.name:SetPoint("LEFT", row, "LEFT", 4, 0)
-        row.name:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-        row.name:SetText(text)
-        row.count:SetText("")
-        row.link = nil
-        row:Show()
-        contentY = contentY + COMPACT_ROW_HEIGHT
-    end
-
-    if #flat == 0 then
-        ShowUtilityRow(AcquireCompactRow(1), "|cff888888Nothing gathered yet...|r")
-        rowIndex = 1
-    else
-        local half = COMPACT_ROW_HEIGHT / 2
-        for _, entry in ipairs(flat) do
-            if shown < MAX_ROWS then
-                rowIndex = rowIndex + 1
-                shown = shown + 1
-                local row = AcquireCompactRow(rowIndex)
-                row:ClearAllPoints()
-                row:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -contentY)
-                row:SetWidth(COMPACT_ROW_WIDTH)
-
-                local r, g, b = GetLinkColor(entry.link)
-                local color = { r, g, b }
-                -- Top edge, chamfered corner, then halfway down the right
-                -- edge - one continuous line built from three rotated bars,
-                -- same technique the floating button's icons use.
-                PlaceRowBar(row, row.topBar, 0, -1, COMPACT_ROW_WIDTH - COMPACT_CHAMFER, -1,
-                    COMPACT_BORDER_THICKNESS, color)
-                PlaceRowBar(row, row.diagonalBar, COMPACT_ROW_WIDTH - COMPACT_CHAMFER, -1,
-                    COMPACT_ROW_WIDTH, -(1 + COMPACT_CHAMFER), COMPACT_BORDER_THICKNESS, color)
-                PlaceRowBar(row, row.rightBar, COMPACT_ROW_WIDTH, -(1 + COMPACT_CHAMFER),
-                    COMPACT_ROW_WIDTH, -half, COMPACT_BORDER_THICKNESS, color)
-
-                row.iconBorder:SetColorTexture(r, g, b, 1)
-                row.iconBorder:Show()
-                row.icon:Show()
-                row.icon:SetTexture(entry.icon or 134400)
-                row.name:ClearAllPoints()
-                row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-                row.name:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
-                row.name:SetTextColor(r, g, b)
-                row.name:SetText(GetItemNameFromLink(entry.link) or "?")
-                row.count:SetText("x" .. entry.count)
-                row.link = entry.link
-                row:Show()
-                contentY = contentY + COMPACT_ROW_HEIGHT
-            end
-        end
-
-        if #flat > MAX_ROWS then
-            rowIndex = rowIndex + 1
-            ShowUtilityRow(AcquireCompactRow(rowIndex), "|cff888888+" .. (#flat - MAX_ROWS) .. " more|r")
-        end
-    end
-
-    for i = rowIndex + 1, #frame.compactRows do
-        frame.compactRows[i]:Hide()
-    end
-
-    frame:SetHeight(contentY + FOOTER_PAD)
+    if not showTimer then return nil end
+    return FormatDuration(RunTracker.active and (time() - RunTracker.startTime) or (RunTracker.runDuration or 0))
 end
 
 -- Repaints the window from the current tally. Called live on each gather, on a
 -- half-second tick while active (so the timer moves), and once when a run ends.
 function RunTracker:Render()
     if not frame then return end
-    ApplyTallyStyle()
-    RenderCompact()
+
+    local flat = {}
+    local total = 0
+    for _, entry in pairs(self.tally) do
+        table.insert(flat, entry)
+        total = total + entry.count
+    end
+    table.sort(flat, function(a, b)
+        if a.count ~= b.count then return a.count > b.count end
+        return (a.link or "") < (b.link or "")
+    end)
+
+    frame.head:Set(TimerText(), total)
+    frame.head.line:SetShown(not folded)
+
+    local used = 0
+    if not folded then
+        for i = 1, math.min(#flat, MAX_ROWS) do
+            local entry = flat[i]
+            local row = AcquireRow(i)
+            local r, g, b = GetLinkColor(entry.link)
+            row:SetItem(entry.icon or 134400, GetItemNameFromLink(entry.link) or "?", entry.count, r, g, b, true)
+            row.link = entry.link
+            if entry.drawn and entry.count > entry.drawn then row:Flash() end
+            entry.drawn = entry.count
+            row:Show()
+            used = i
+        end
+        local plain
+        if #flat == 0 then
+            plain = "Nothing gathered yet..."
+        elseif #flat > MAX_ROWS then
+            plain = "+" .. (#flat - MAX_ROWS) .. " more"
+        end
+        if plain then
+            used = used + 1
+            local row = AcquireRow(used)
+            row:SetPlain(plain)
+            row:Show()
+        end
+    end
+    for i = used + 1, #frame.rows do
+        frame.rows[i]:Hide()
+    end
+
+    frame:SetHeight(folded and HEADER_HEIGHT or ROWS_TOP + used * ROW_HEIGHT)
+end
+
+-- A still window with a few items, for the settings page. Fills holder from the top and
+-- returns the height it used.
+function RunTracker:Sample(holder)
+    local picture = CreateFrame("Frame", nil, holder)
+    local items = {
+        { "TrackOre", "Refulgent Copper Ore", 7, 1, 1, 1 },
+        { "TrackOre", "Umbral Tin Ore", 5, 0.18, 0.88, 0.35 },
+        { "TrackHerb", "Tranquility Bloom", 4, 1, 1, 1 },
+        { "TrackHerb", "Sanguithorn", 3, 0.18, 0.88, 0.35 },
+    }
+    local height = ROWS_TOP + #items * ROW_HEIGHT
+    picture:SetSize(FRAME_WIDTH, height)
+    picture:SetPoint("TOP", holder, "TOP", 0, -6)
+    BuildHeader(picture):Set("4m 12s", 19)
+    CloseText(picture, nil)
+    for i, item in ipairs(items) do
+        local row = BuildRow(picture)
+        row:SetPoint("TOPLEFT", picture, "TOPLEFT", 0, -(ROWS_TOP + (i - 1) * ROW_HEIGHT))
+        row:SetItem(addonTable.MenuArt.PATH .. item[1], item[2], item[3], item[4], item[5], item[6])
+    end
+    return height + 12
 end
 
 function RunTracker:ShowWindow()
