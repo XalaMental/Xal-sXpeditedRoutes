@@ -65,12 +65,16 @@ local TEXTURE_STYLES = {
     sparkle = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\MarkerSparkle",
     hexgem = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\MarkerHexGem",
     pin = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\MarkerPin",
+    chevrons = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\MarkerChevrons",
+    starburst = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\MarkerStarburst",
+    swirl = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\MarkerSwirl",
+    laurel = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\MarkerLaurel",
 }
 
 -- Display order + labels for the Settings panel. Every style keeps its middle open, so the
 -- game's own node dot still shows through.
 MarkerRenderer.PIN_STYLES = { "hollowx", "star", "ring", "bullseye", "crosshair", "dottedring",
-    "brackets", "diamond", "sparkle", "hexgem", "pin" }
+    "brackets", "diamond", "sparkle", "hexgem", "pin", "chevrons", "starburst", "swirl", "laurel" }
 MarkerRenderer.PIN_STYLE_LABELS = {
     hollowx = "Hollow X",
     star = "Hollow star",
@@ -83,6 +87,10 @@ MarkerRenderer.PIN_STYLE_LABELS = {
     sparkle = "Sparkle",
     hexgem = "Hex gem",
     pin = "Pin",
+    chevrons = "Chevrons",
+    starburst = "Starburst",
+    swirl = "Swirl",
+    laurel = "Laurel",
 }
 
 -- The shape data only (no settings), so the Gather button can draw the same selected style.
