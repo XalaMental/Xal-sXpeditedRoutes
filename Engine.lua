@@ -192,7 +192,7 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
             -- Live node scan (Forever only, Options -> Live Nodes) and node sharing
             -- (Options -> Database): everything that DOES something is off by
             -- default; the display options only matter once a scan has run.
-            if XalsXRDB.liveScanEnabled == nil then XalsXRDB.liveScanEnabled = false end
+            XalsXRDB.liveScanEnabled = false -- the Live Nodes page is gone, so live scanning stays off
             if XalsXRDB.liveScanTimer == nil then XalsXRDB.liveScanTimer = false end
             if XalsXRDB.liveScanTimerSeconds == nil then XalsXRDB.liveScanTimerSeconds = 20 end
             if XalsXRDB.liveScanDistance == nil then XalsXRDB.liveScanDistance = false end
