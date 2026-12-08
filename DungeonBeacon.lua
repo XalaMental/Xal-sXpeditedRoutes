@@ -17,19 +17,19 @@ local Engine = addonTable.Engine
 local Helpers = addonTable.Helpers
 local Brand = addonTable.BrandStyle
 
-local frame, arrow, textDistance, textNode
+local frame, compass, textDistance, textNode
+local walker = nil -- Shortest Path's walk, when it is installed (ShortestRoute.lua)
 local target = nil -- { uiMapID, x, y, label }
 local updateInterval = 0.05 -- matches Beacon's own tick rate
 
-local ARROW_TEXTURE = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\RoutesArrow"
-local BASE_ARROW_SIZE = 52
+local ARROW_AREA = 122 -- the family arrow's square
 local ARRIVAL_YARDS = 15
 
 function DungeonBeacon:Init()
     if frame then return end
 
-    frame = CreateFrame("Frame", "XalsXRDungeonCompassFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(70, 70)
+    frame = CreateFrame("Frame", "XalsXRDungeonCompassFrame", UIParent)
+    frame:SetSize(ARROW_AREA, ARROW_AREA)
 
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -58,8 +58,7 @@ function DungeonBeacon:Init()
     -- just giving up on the trip.
     frame:SetScript("OnMouseUp", function(self, button)
         if button == "RightButton" then
-            DungeonBeacon:Clear()
-            if addonTable.DungeonNav then addonTable.DungeonNav.activeTarget = nil end
+            addonTable.DungeonNav:ClearWaypoint(target, true)
         end
     end)
 
@@ -72,21 +71,23 @@ function DungeonBeacon:Init()
     end)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    arrow = frame:CreateTexture(nil, "ARTWORK")
-    arrow:SetPoint("CENTER", frame, "CENTER", 0, 0)
-    arrow:SetTexture(ARROW_TEXTURE)
-    arrow:SetSize(BASE_ARROW_SIZE, BASE_ARROW_SIZE)
-    arrow:SetVertexColor(1, 1, 1, 1)
+    -- the family's Open arc arrow, the dungeon's name over it and the yards under it
+    local Compass = addonTable.FamilyCompass
+    compass = Compass.New(frame, Compass.ROUTE_CENTER, false)
+    compass:SetLook("arc")
 
-    textDistance = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    textDistance:SetFont(Brand.BODY_FONT_PATH, 15, "OUTLINE")
-    textDistance:SetPoint("BOTTOM", frame, "BOTTOM", 0, -18)
-    textDistance:SetTextColor(1, 1, 1, 1)
-
-    textNode = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    textNode:SetFont(Brand.BODY_FONT_PATH, 11, "OUTLINE")
-    textNode:SetPoint("TOP", frame, "TOP", 0, 14)
-    textNode:SetTextColor(0, 0.8, 1, 1)
+    local function Words(size, r, g, b)
+        local text = compass.holder:CreateFontString(nil, "OVERLAY")
+        text:SetFont(Brand.BODY_SEMIBOLD_FONT_PATH, size, "OUTLINE")
+        text:SetShadowOffset(2, -2)
+        text:SetShadowColor(0, 0, 0, 1)
+        text:SetTextColor(r, g, b, 1)
+        return text
+    end
+    textNode = Words(13, 0.5, 0.94, 0.93)
+    textNode:SetPoint("BOTTOM", frame, "TOP", 0, -4)
+    textDistance = Words(16, 1, 1, 1)
+    textDistance:SetPoint("TOP", frame, "BOTTOM", 0, 6)
 
     frame:Hide()
 
@@ -107,11 +108,14 @@ function DungeonBeacon:Show(uiMapID, x, y, label)
     if not frame then self:Init() end
     target = { uiMapID = uiMapID, x = x, y = y, label = label }
     textNode:SetText(label or "Waypoint")
+    textDistance:SetText("")
+    compass:Reset()
     frame:Show()
 end
 
 function DungeonBeacon:Clear()
     target = nil
+    if walker then walker:Clear() end
     if frame then frame:Hide() end
 end
 
@@ -136,53 +140,38 @@ function DungeonBeacon:RunUpdateLoop()
     end
     if not px or not py then return end
 
-    local distance, deltaX, deltaY = nil, nil, nil
-    local fromBlizzard = false
-    -- Same-map targets use Blizzard's own conversion (see Helpers.ZoneVector).
-    if target.uiMapID == mapID then
-        distance, deltaX, deltaY = Helpers.ZoneVector(mapID, px, py, target.x, target.y)
-        fromBlizzard = distance ~= nil
-    end
-    if not fromBlizzard and Engine.HBD then
-        distance, deltaX, deltaY = Engine.HBD:GetZoneDistance(mapID, px, py, target.uiMapID, target.x, target.y)
-    end
-
-    -- Same sanity checks as Beacon.lua's compass (2026-10-11): HBD can be a
-    -- stale copy bundled by another addon, giving a wrong distance or a wrong
-    -- heading. Raw map coordinates only compare against the target when it's
-    -- on the player's current map, so the check only runs then. Rejected
-    -- answers fall back to the raw-coordinate distance and heading.
-    if not fromBlizzard and target.uiMapID == mapID then
-        local rawDeltaX, rawDeltaY = target.x - px, py - target.y
-        local rawLen = math.sqrt(rawDeltaX^2 + rawDeltaY^2)
-        local approxDistance = rawLen * Helpers.FALLBACK_YARDS_PER_UNIT
-        if approxDistance > 15 then
-            local bad = not distance
-            if distance and deltaX and deltaY then
-                local hbdLen = math.sqrt(deltaX^2 + deltaY^2)
-                bad = distance > approxDistance * 3 or distance < approxDistance / 3
-                    or (hbdLen > 0 and (deltaX * rawDeltaX + deltaY * rawDeltaY) / (hbdLen * rawLen) < 0.3)
-            end
-            if bad then
-                distance, deltaX, deltaY = approxDistance, rawDeltaX, rawDeltaY
-            end
-        end
-    end
-
-    if not distance then
-        -- Different continents/instance boundary HereBeDragons can't
-        -- bridge - nothing sane to show; leave the arrow up but blank
-        -- until it can.
+    -- Both ends in the game's own world coordinates, so a door in another zone is
+    -- measured as truly as one in this zone.
+    local here, from = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(px, py))
+    local there, to = C_Map.GetWorldPosFromMapPos(target.uiMapID, CreateVector2D(target.x, target.y))
+    if not (from and to) then
         textDistance:SetText("--")
         return
     end
+    if here ~= there then
+        textDistance:SetText("Another continent")
+        return
+    end
+    -- world x runs north and world y runs west
+    local deltaX, deltaY = from.y - to.y, to.x - from.x
+    local distance = math.sqrt(deltaX * deltaX + deltaY * deltaY)
 
     if distance <= ARRIVAL_YARDS then
         print(string.format("|cff00ff00Xal's XR:|r Arrived at %s.", target.label or "the waypoint"))
-        local label = target.label
-        self:Clear()
-        if addonTable.DungeonNav then addonTable.DungeonNav.activeTarget = nil end
+        addonTable.DungeonNav:ClearWaypoint(target)
         return
+    end
+
+    -- With a walk to follow, point at its next bend and count the yards along it.
+    if not walker and addonTable.ShortestRoute.Follower then
+        walker = addonTable.ShortestRoute:Follower("XalsXpeditedRoutes-Dungeon")
+    end
+    if walker then
+        local north, west, after = walker:Step(target.uiMapID, target.x, target.y)
+        if north then
+            deltaX, deltaY = -west, north
+            distance = math.sqrt(north * north + west * west) + after
+        end
     end
 
     textDistance:SetText(string.format("%.0f yd", distance))
@@ -190,5 +179,5 @@ function DungeonBeacon:RunUpdateLoop()
     local playerFacing = GetPlayerFacing()
     if not playerFacing then return end
     local bearingToTarget = math.atan2(deltaX, deltaY)
-    arrow:SetRotation(-(playerFacing + bearingToTarget))
+    compass:Point(-(playerFacing + bearingToTarget))
 end
