@@ -19,11 +19,7 @@ local MinimapButton = addonTable.MinimapButton
 -- RemoveButtonBorder/RemoveButtonBackground/SetButtonIcon built in as of
 -- library revision 56 (ours was 55; updated the bundled copy to match).
 -- Not a custom rebuild - same library, just the newer methods.
--- Explicit .png extension - a leftover stale .tga sitting in the live test
--- folder alongside a newer .png (same base name) caused WoW to keep loading
--- the OLD file, since an extensionless path left it ambiguous which one to
--- resolve to. Confirmed 2026-08-09.
-local MINIMAP_ICON = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\BundleIcon_Minimap_v1.png"
+local MINIMAP_ICON = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Menu\\MinimapBundle"
 local MINIMAP_ICON_SIZE = 34
 
 function MinimapButton:Register()
