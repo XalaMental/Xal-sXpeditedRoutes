@@ -1,5 +1,7 @@
 -- FamilyCompass.lua
--- Xal's Xpedited Routes
+-- SHARED between Xal's Xpedited Routes and Xal's Places. MASTER COPY:
+-- D:\WoW_Addons\Dev\Assets\Places\ - edit it there, then run sync.ps1. Anything that
+-- differs between the two addons comes from each one's PlacesHost.lua.
 --
 -- The family compass's look, shared by the route arrow (Beacon.lua) and the Places arrow
 -- (PlacesArrow.lua): a medallion in its own ornate ring, an arrowhead in the ring's metal
@@ -10,8 +12,8 @@ local addonName, addonTable = ...
 local FamilyCompass = {}
 addonTable.FamilyCompass = FamilyCompass
 
-local TEXTURES = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Arrow\\"
-local FONT = "Interface\\AddOns\\XalsXpeditedRoutes\\Fonts\\Inter-SemiBold.ttf"
+local TEXTURES = "Interface\\AddOns\\" .. addonName .. "\\Textures\\Arrow\\"
+local FONT = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\Inter-SemiBold.ttf"
 
 FamilyCompass.SIZE = 84 -- the medallion, at 100%
 FamilyCompass.PLACES_CENTER = "Centerpiece"  -- the Routes map
@@ -30,17 +32,34 @@ function FamilyCompass.LineColor()
     return GOLD[1], GOLD[2], GOLD[3]
 end
 
+-- The silver arrows (art from Dev\Assets\Arrows). Each picture is a square whose middle is
+-- the point the arrow turns around, so the pointer turns in place over a still centre. An
+-- addon uses them by carrying the art and calling view:SetLook.
+FamilyCompass.LOOKS = {
+    { key = "arc", name = "Open arc", pointer = "OpenArcPointer", center = "OpenArcCenter", yardsTop = -54 },
+    { key = "needle", name = "Needle", pointer = "NeedlePointer", yardsTop = -48 },
+    { key = "ring", name = "Ring", pointer = "GemRingPointer", center = "GemRingCenter", inside = true, nameTop = -62 },
+}
+local LOOK_SIZE = 122 -- the square, at 100%
+
 local View = {}
 View.__index = View
 
 -- A color for the arrowhead in place of the ring's (progress coloring), or nil.
 function View:SetHeadColor(color)
+    if self.look then return self.head:SetVertexColor(1, 1, 1) end -- painted art keeps its own
     color = color or self.ringColor
     self.head:SetVertexColor(color[1], color[2], color[3])
 end
 
 -- angle is counter-clockwise from straight ahead.
 local function Draw(self, angle)
+    if self.look then
+        self.head:SetRotation(angle)
+        self.head:ClearAllPoints()
+        self.head:SetPoint("CENTER", self.holder, "CENTER")
+        return
+    end
     local radius = RADIUS * self.scale
     local x, y = -math.sin(angle) * radius, math.cos(angle) * radius
     for _, texture in ipairs({ self.head, self.shine }) do
@@ -65,7 +84,29 @@ function View:Reset()
 end
 
 function View:SetYards(text)
-    if self.yards then self.yards:SetText(text or "") end
+    if not self.yards then return end
+    text = text or ""
+    if self.look and self.look.inside then text = text:gsub(" yd", "\nyd") end
+    self.yards:SetText(text)
+end
+
+-- Swaps in one of the silver arrows (a key from FamilyCompass.LOOKS).
+function View:SetLook(key)
+    for _, look in ipairs(FamilyCompass.LOOKS) do
+        if look.key == key then
+            self.look = look
+            self.head:SetTexture(TEXTURES .. look.pointer)
+            self.head:SetVertexColor(1, 1, 1)
+            self.shine:Hide()
+            if look.center then self.picture:SetTexture(TEXTURES .. look.center) end
+            self.picture:SetShown(look.center ~= nil)
+            self:Layout(self.scale, self.textScale)
+            if self.yards then
+                local shown = self.yards:GetText()
+                if shown then self:SetYards((shown:gsub("\n", " "))) end
+            end
+        end
+    end
 end
 
 function View:SetName(text)
@@ -80,18 +121,32 @@ end
 function View:Layout(scale, textScale)
     self.scale = scale or 1
     local s = self.scale
-    self.picture:SetSize(FamilyCompass.SIZE * s, FamilyCompass.SIZE * s)
+    self.textScale = textScale
+    local look = self.look
+    local size = (look and LOOK_SIZE or FamilyCompass.SIZE) * s
+    self.picture:SetSize(size, size)
     self.picture:ClearAllPoints()
     self.picture:SetPoint("CENTER", self.holder, "CENTER")
     for _, texture in ipairs({ self.head, self.shine }) do
-        texture:SetSize(HEAD_SIZE * s, HEAD_SIZE * s)
+        local head = (look and LOOK_SIZE or HEAD_SIZE) * s
+        texture:SetSize(head, head)
     end
     Draw(self, self.angle or 0)
     if self.yards then
         local t = textScale or 1
         self.yards:SetFont(FONT, 16 * t, "OUTLINE")
         self.yards:ClearAllPoints()
-        self.yards:SetPoint("TOP", self.holder, "CENTER", 0, -84 * s)
+        if look and look.inside then
+            self.yards:SetPoint("CENTER", self.holder, "CENTER")
+        else
+            self.yards:SetPoint("TOP", self.holder, "CENTER", 0, (look and look.yardsTop or -84) * s)
+        end
+        self.name:ClearAllPoints()
+        if look and look.inside then
+            self.name:SetPoint("TOP", self.holder, "CENTER", 0, look.nameTop * s)
+        else
+            self.name:SetPoint("TOP", self.yards, "BOTTOM", 0, -3)
+        end
         self.name:SetFont(FONT, 13 * t, "OUTLINE")
         self.name:SetWidth(240 * t)
     end
