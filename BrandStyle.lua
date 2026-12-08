@@ -378,22 +378,14 @@ end
 -- shared by every call site.
 Brand.DISCORD_URL = "https://discord.gg/9SwrQDJeCe"
 
-StaticPopupDialogs["XALXR_COPY_URL"] = {
-    text = "%s",
-    button1 = "Close",
-    hasEditBox = true,
-    editBoxWidth = 260,
-    OnShow = function(self, data)
-        self.editBox:SetText(data or Brand.DISCORD_URL)
-        self.editBox:HighlightText()
-        self.editBox:SetFocus()
-    end,
-    EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    preferredIndex = 3,
-}
+function Brand.ShowDiscordLink()
+    addonTable.MenuArt.Popup("XalsXRDiscordPopup", {
+        title = "Join our Discord",
+        text = "Copy this link and paste it into your browser.",
+        edit = Brand.DISCORD_URL,
+        buttons = { { "Close" } },
+    })
+end
 
 function Brand.MakeDiscordLink(parent)
     local btn = CreateFrame("Button", nil, parent)
@@ -413,7 +405,7 @@ function Brand.MakeDiscordLink(parent)
         label:SetTextColor(Brand.ACCENT[1], Brand.ACCENT[2], Brand.ACCENT[3], 1)
     end)
     btn:SetScript("OnClick", function()
-        StaticPopup_Show("XALXR_COPY_URL", nil, nil, Brand.DISCORD_URL)
+        Brand.ShowDiscordLink()
     end)
 
     return btn
@@ -444,7 +436,7 @@ function Brand.MakeDiscordLogoLink(parent, width)
     btn:SetScript("OnEnter", function() logo:SetAlpha(1) end)
     btn:SetScript("OnLeave", function() logo:SetAlpha(0.9) end)
     btn:SetScript("OnClick", function()
-        StaticPopup_Show("XALXR_COPY_URL", nil, nil, Brand.DISCORD_URL)
+        Brand.ShowDiscordLink()
     end)
 
     return btn
