@@ -1,47 +1,63 @@
 -- PlacesComb.lua
--- Xal's Xpedited Routes
+-- SHARED between Xal's Xpedited Routes and Xal's Places. MASTER COPY:
+-- D:\WoW_Addons\Dev\Assets\Places\ - edit it there, then run sync.ps1. Anything that
+-- differs between the two addons comes from each one's PlacesHost.lua.
 --
--- The Places button (Places.lua does the finding): a tavern sign you can drag anywhere.
--- Clicking it opens a honeycomb to its RIGHT, with the sign as the middle-left cell, so the
--- button can be parked against the left side of the screen. Weapon master, Vendors and Profession
--- trainer open a second honeycomb in the same spot, and the sign's cell becomes Back.
--- Picking a profession opens a third with its four ranks.
--- Only the weapons your class can learn are shown (and the pet trainer only to hunters), and the professions you have learned get
--- a gold border (green on the Bronze skin, whose frames are already gold). Among the ranks,
--- the one you learn next has that border and the ones you have are faded and checked.
+-- The Places button (Places.lua does the finding): a tavern sign you can drag anywhere. At
+-- rest it is only the sign. Clicking it opens four small piles of cards to its RIGHT (Town,
+-- Shops, Training, Workshop), so the sign can be parked against the left edge of the screen.
+-- Pointing at a pile fans its cards out to the right, each with the distance to the nearest
+-- one. Click a card to go there. Vendors, Weapon masters and Professions open a second row
+-- of cards (with a Back card first), and a profession opens a third with one rank: yours, or the next once you can learn it.
+-- Only the weapons your class can learn are shown (and the pet trainer only to hunters), the
+-- professions you have learned get a gold edge. With both main professions picked, only your two
+-- show, plus Cooking, First Aid and Fishing.
+-- (The file keeps its old name from when this was a honeycomb.)
 --
--- Art: Textures\Places\ (Blender sources in ArtSource\Blender\places_real.py). Each picture
--- comes in two sizes ("_s" is the small one) because the game doesn't shrink them smoothly.
+-- Art: Textures\Places\ (Blender sources in ArtSource\Blender\places_real.py; the card shape
+-- is drawn by mockups\XalsPlaces\make_card_art.py). Each icon comes in two sizes ("_s" is the
+-- small one) because the game doesn't shrink them smoothly.
 local addonName, addonTable = ...
 local Places = addonTable.Places
 local Helpers = addonTable.Helpers
+local Host = addonTable.PlacesHost
 
-local PATH = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Places\\"
+local PATH = "Interface\\AddOns\\" .. addonName .. "\\Textures\\Places\\"
 
--- Layout units. The honeycomb is drawn at COMB_SCALE of these.
-local R = 44                    -- cell radius (center to point)
-local SQ = math.sqrt(3)
-local COMB_SCALE = 0.9
-local CELL_ART = 2 * (R - 1.2) / 0.99   -- size of the frame and face pictures
-local ICON_FILL = 0.88          -- how much of an icon picture the object itself fills (the rest is shadow)
-local OPEN_TIME, CLOSE_TIME = 0.24, 0.18
+-- Layout units
+local CW, CH, GAP = 56, 76, 8       -- a card, and the space between cards
+local STEP = CW + 4                 -- from one card in a row to the next
+local PILE_X = 46                   -- the piles' left edge, from the middle of the sign
+local ROW_GAP = 14                  -- between a pile and the cards fanned out from it
+local ICON_FILL = 0.88              -- how much of an icon picture the object itself fills
+local OPEN_TIME, CLOSE_TIME = 0.2, 0.15
+local HOLD = 0.7                    -- seconds the cards stay once the pointer has left them
 local BUTTON_W, BUTTON_H = 60, 56
 local SIGN_SIZE = 60
 
--- Cells as {column, row} on the hex grid. The sign sits at {-2, 0}.
--- "stable" is first so that it takes an extra cell on top and the rest stay put.
-local MAIN_ORDER = { "stable", "weapon", "auction", "repair", "vendor", "class", "pet", "bank", "forge", "mailbox", "anvil", "prof", "flight", "inn", "fire" }
+local GROUPS = {
+    { key = "town",  name = "Town",     color = { 0.435, 0.659, 1.0 }, icon = "inn",
+      keys = { "inn", "flight", "stable", "bank", "auction", "mailbox" } },
+    { key = "shop",  name = "Shops",    color = { 1.0, 0.784, 0.227 }, icon = "vendors",
+      keys = { "vendor", "repair" } },
+    { key = "train", name = "Training", color = { 0.71, 0.549, 1.0 }, icon = "class",
+      keys = { "class", "pet", "weapon", "prof" } },
+    { key = "craft", name = "Workshop", color = { 1.0, 0.541, 0.298 }, icon = "forge",
+      keys = { "forge", "anvil", "fire" } },
+}
+
 local SHORT = {
-    forge = "Forge", anvil = "Anvil", fire = "Fire", mailbox = "Mailbox", inn = "Inn", flight = "Flight",
+    forge = "Forge", anvil = "Anvil", fire = "Cook fire", mailbox = "Mailbox", inn = "Inn", flight = "Flight",
     stable = "Stable", bank = "Bank", auction = "Auction", repair = "Repair", weapon = "Weapons", class = "Class", prof = "Profession",
     vendor = "Vendors", pet = "Pets",
 }
 
--- pictures whose names differ from their cell's key
+-- pictures whose names differ from their card's key
 local MAIN_ART = { vendor = "vendors", pet = "petmaster" }
 
--- the cells behind Vendors: picture, and its words on one or two lines
+-- the cards behind Vendors: picture, and its words on one or two lines
 local VENDOR_ART = {
+    any = { "vendors", "Nearest", "Vendor" },
     general = { "v_general", "General", "Goods" }, food = { "v_food", "Food and", "Drink" },
     reagent = { "v_reagent", "Reagents" }, ammo = { "v_ammo", "Ammo" },
 }
@@ -80,10 +96,12 @@ local PROF_INFO = {
     ["Skinning"] = { "p_skinning", 393 }, ["Tailoring"] = { "p_tailoring", 197 },
 }
 
-local button, comb, home, sign
-local cells = {}
-local isOpen, sub, progress = false, nil, 0
-local tierProf -- the profession whose ranks are showing (sub == "tier")
+local button, comb, sign
+local piles, cards = {}, {}
+local isOpen, progress = false, 0
+local group, sub, tierProf          -- what is showing: a pile's key, a second row, a profession's ranks
+local leftAt                        -- when the pointer last left every card
+local rowFade = 1
 local dirty = false
 
 --------------------------------------------------------------------------------
@@ -98,19 +116,21 @@ local function HasRank(rank, most)
     return (type(rank) == "number" and rank > 0) or (type(most) == "number" and most > 0)
 end
 
--- { [profession name] = highest skill it can reach now } for the professions learned
+-- { [profession name] = highest skill it can reach now } for the professions learned, and
+-- { [profession name] = skill points now }
 local function LearnedProfessions()
-    local learned = {}
-    local function Learned(name, most)
+    local learned, points = {}, {}
+    local function Learned(name, most, now)
         most = type(most) == "number" and most or 0
         learned[name] = math.max(learned[name] or 0, most)
+        if type(now) == "number" and not Hidden(now) then points[name] = math.max(points[name] or 0, now) end
     end
     if C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID then
         for name, info in pairs(PROF_INFO) do
             local ok, line = pcall(C_SkillInfo.GetSkillLineInfoByID, info[2])
             if ok and type(line) == "table" and not Hidden(line) and not line.isHeader
                 and HasRank(line.rank, line.maxRank) then
-                Learned(name, line.maxRank)
+                Learned(name, line.maxRank, line.rank)
             end
         end
     end
@@ -121,13 +141,47 @@ local function LearnedProfessions()
                 local _, _, rank, most, _, _, skillLine = GetProfessionInfo(slots[i])
                 if HasRank(rank, most) and not Hidden(skillLine) then
                     for name, info in pairs(PROF_INFO) do
-                        if info[2] == skillLine then Learned(name, most) end
+                        if info[2] == skillLine then Learned(name, most, rank) end
                     end
                 end
             end
         end
     end
-    return learned
+    return learned, points
+end
+
+-- The skill points it takes to learn Journeyman, Expert and Artisan. Cooking, First Aid and
+-- Fishing take more for Artisan, and have character level needs the others don't list.
+local RANK_POINTS = { [2] = 50, [3] = 125, [4] = 200 }
+
+local function CanLearnRank(name, i, points)
+    local need, level = RANK_POINTS[i], 0
+    if Places.SECONDARY[name] then
+        if i == 4 then need, level = 225, 35 end
+        if i == 3 and name == "Fishing" then level = 20 end
+    end
+    return need ~= nil and (points or 0) >= need and (UnitLevel("player") or 0) >= level
+end
+
+-- The professions worth a card. With both of your main professions picked, the other main
+-- ones are no use to you: your two are shown, plus Cooking, First Aid and Fishing, which
+-- don't count toward the two.
+local function UsefulProfessions(learned)
+    local mains = 0
+    for name in pairs(learned) do
+        if not Places.SECONDARY[name] then mains = mains + 1 end
+    end
+    -- main professions first, then Cooking, First Aid and Fishing
+    local list, extras = {}, {}
+    for _, name in ipairs(Places.PROFESSIONS) do
+        if Places.SECONDARY[name] then
+            extras[#extras + 1] = name
+        elseif mains < 2 or learned[name] then
+            list[#list + 1] = name
+        end
+    end
+    for _, name in ipairs(extras) do list[#list + 1] = name end
+    return list
 end
 
 -- How many of the ranks a skill cap covers (75 is Apprentice ... 300 is Artisan).
@@ -151,6 +205,18 @@ local function ClassWeapons()
     return can
 end
 
+local function IsHunter()
+    return UnitClass and select(2, UnitClass("player")) == "HUNTER"
+end
+
+-- how far the nearest of a kind (or of a list of kinds) is, as the short text on a card
+local function Distance(kind, want)
+    local ok, mapID, x, _, yards = pcall(Places.Nearest, Places, kind, want)
+    if not ok or not mapID or type(x) ~= "number" or type(yards) ~= "number" then return nil end
+    if yards >= 1000 then return string.format("%.1fk yd", yards / 1000) end
+    return string.format("%d yd", math.floor(yards + 0.5))
+end
+
 --------------------------------------------------------------------------------
 -- Colors (from the skin)
 --------------------------------------------------------------------------------
@@ -166,14 +232,13 @@ local function Colors()
     local key = Brand.skinKey or "current"
     local window, header, line, text = Brand.WINDOW_BG, Brand.HEADER_COLOR, Brand.DIVIDER_COLOR, Brand.TEXT_COLOR
     if key == "current" then
-        -- the crimson look's own header and line are too dark to frame a small cell
+        -- the crimson look's own header and line are too dark to frame a small card
         header, line, text = { 0.753, 0.204, 0.227 }, { 0.165, 0.165, 0.282 }, { 0.925, 0.925, 0.98 }
     end
     local light = Brand.IS_LIGHT
     return {
-        face = light and Mix(window, WHITE, 0.25) or Mix(window, line, 0.14),
-        faceLit = light and Mix(window, WHITE, 0.55) or Mix(window, line, 0.8),
-        rim = Mix(header, line, 0.3),
+        face = light and Mix(window, WHITE, 0.4) or Mix(window, line, 0.55),
+        faceLit = light and Mix(window, WHITE, 0.7) or Mix(window, line, 0.9),
         learned = key == "bronze" and { 0.498, 0.878, 0.416 } or { 1, 0.812, 0.302 },
         header = header, text = text, light = light,
     }
@@ -205,15 +270,16 @@ local function Tint(tex, c, alpha)
     tex:SetVertexColor(c[1], c[2], c[3], alpha or 1)
 end
 
-local function SetLabel(fs, text, size, most, y)
+local function SetLabel(fs, text, size, most, y, alpha, color)
     local Brand = addonTable.BrandStyle
+    local c = color or colors.text
     fs:SetFont(Brand.BODY_SEMIBOLD_FONT_PATH, size, "")
     fs:SetText(text)
     local wide = fs:GetStringWidth()
     if wide and wide > most then
         fs:SetFont(Brand.BODY_SEMIBOLD_FONT_PATH, size * most / wide, "")
     end
-    fs:SetTextColor(colors.text[1], colors.text[2], colors.text[3])
+    fs:SetTextColor(c[1], c[2], c[3], alpha or 1)
     fs:SetShadowColor(0, 0, 0, colors.light and 0 or 0.95)
     fs:SetShadowOffset(1, -1)
     fs:ClearAllPoints()
@@ -221,162 +287,290 @@ local function SetLabel(fs, text, size, most, y)
     fs:Show()
 end
 
--- The shadow, face and frame every cell is made of, plus what goes on it.
-local function Dress(frame)
-    frame.shadow = NewTexture(frame, "BACKGROUND", 0)
-    frame.shadow:SetTexture(PATH .. "Glow")
-    frame.shadow:SetSize(CELL_ART * 0.992 / 0.74, CELL_ART * 0.992 / 0.74)
-    frame.face = NewTexture(frame, "BACKGROUND", 1)
-    frame.face:SetPoint("CENTER")
-    frame.rim = NewTexture(frame, "BORDER", 0)
-    frame.rim:SetPoint("CENTER")
-    frame.shine = NewTexture(frame, "BORDER", 1)
-    frame.shine:SetPoint("CENTER")
-    frame.shine:SetBlendMode("ADD")
-    frame.halo = NewTexture(frame, "ARTWORK", 0)
-    frame.halo:SetTexture(PATH .. "Halo")
-    frame.icon = NewTexture(frame, "ARTWORK", 1)
-    frame.first = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.second = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+local function NewCard(parent)
+    local card = CreateFrame("Button", nil, parent)
+    card:SetSize(CW, CH)
+    -- the card shape: the pictures are 128x256 with the card in the middle (2 pixels a unit)
+    card.glow = NewTexture(card, "BACKGROUND", 0)
+    card.glow:SetTexture(PATH .. "CardGlow")
+    card.glow:SetSize(64, 128)
+    card.glow:SetPoint("CENTER")
+    card.face = NewTexture(card, "BACKGROUND", 1)
+    card.face:SetTexture(PATH .. "CardFill")
+    card.face:SetSize(64, 128)
+    card.face:SetPoint("CENTER")
+    card.edge = NewTexture(card, "BORDER", 0)
+    card.edge:SetTexture(PATH .. "CardEdge")
+    card.edge:SetSize(64, 128)
+    card.edge:SetPoint("CENTER")
+    card.icon = NewTexture(card, "ARTWORK", 1)
+    card.glyph = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    card.first = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    card.second = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    card.dist = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    card.plus = NewTexture(card, "OVERLAY", 1)
+    card.plus:SetTexture(PATH .. "PlusDisc")
+    card.plus:SetSize(14, 14)
+    card.plus:SetPoint("CENTER", CW / 2 - 8, CH / 2 - 8)
+    card.plusRing = NewTexture(card, "OVERLAY", 2)
+    card.plusRing:SetTexture(PATH .. "PlusRing")
+    card.plusRing:SetSize(14, 14)
+    card.plusRing:SetPoint("CENTER", CW / 2 - 8, CH / 2 - 8)
+    card.check = NewTexture(card, "OVERLAY", 3)
+    card.check:SetTexture(PATH .. "CheckDisc")
+    card.check:SetSize(14, 14)
+    card.check:SetPoint("CENTER", CW / 2 - 8, CH / 2 - 8)
+    return card
 end
 
--- fade is below 1 for a rank you already have
-local function PaintCell(frame, lit, learned, fade)
-    fade = fade or 1
-    SetArt(frame.face, frame, "Fill", CELL_ART)
-    Tint(frame.face, lit and colors.faceLit or colors.face, 0.97 * fade)
-    SetArt(frame.rim, frame, "Rim", CELL_ART)
-    Tint(frame.rim, lit and LIT or learned and colors.learned or colors.rim, fade)
-    frame.shadow:ClearAllPoints()
-    if lit then
-        frame.shadow:SetPoint("CENTER", 0, 0)
-        frame.shadow:SetVertexColor(LIT[1], 0.77, 0.2, 0.85)
-    else
-        frame.shadow:SetPoint("CENTER", 0, -4)
-        frame.shadow:SetVertexColor(0, 0, 0, 0.55 * fade)
+-- A pile is a card with two more peeking out from behind it.
+local function NewPile(parent)
+    local pile = NewCard(parent)
+    pile.behind = {}
+    for i = 1, 2 do
+        local face = NewTexture(pile, "BACKGROUND", -i)
+        face:SetTexture(PATH .. "CardFill")
+        face:SetSize(64, 128)
+        face:SetPoint("CENTER", 3 * i, 2 * i)
+        local edge = NewTexture(pile, "BACKGROUND", -i)
+        edge:SetTexture(PATH .. "CardEdge")
+        edge:SetSize(64, 128)
+        edge:SetPoint("CENTER", 3 * i, 2 * i)
+        pile.behind[i] = { face = face, edge = edge }
     end
-    if learned and not lit then
-        SetArt(frame.shine, frame, "Rim", CELL_ART)
-        Tint(frame.shine, colors.learned, 0.27)
-        frame.shine:Show()
+    return pile
+end
+
+-- e: { icon, first, second, dist, learned, done, more, back }; edge is the color of its edge
+local function PaintCard(card, e, edge, lit)
+    local fade = (e.done and not lit) and 0.55 or 1
+    local ring = lit and LIT or (e.learned and colors.learned) or edge
+    card.glow:SetVertexColor(ring[1], ring[2], ring[3], lit and 0.95 or 0.4 * fade)
+    local face = lit and colors.faceLit or colors.face
+    card.face:SetVertexColor(face[1], face[2], face[3], 0.97 * fade)
+    card.edge:SetVertexColor(ring[1], ring[2], ring[3], fade * (lit and 1 or 0.9))
+    for _, b in ipairs(card.behind or {}) do
+        b.face:SetVertexColor(face[1], face[2], face[3], 0.9)
+        b.edge:SetVertexColor(ring[1], ring[2], ring[3], 0.7)
+    end
+
+    card.icon:ClearAllPoints()
+    card.glyph:Hide()
+    if e.back then
+        card.icon:Hide()
+        card.glyph:SetFont(addonTable.BrandStyle.BODY_SEMIBOLD_FONT_PATH, 28, "")
+        card.glyph:SetText("\226\128\185") -- the single left angle bracket
+        card.glyph:SetTextColor(1, 1, 1, 1)
+        card.glyph:ClearAllPoints()
+        card.glyph:SetPoint("CENTER", 0, 10)
+        card.glyph:Show()
     else
-        frame.shine:Hide()
+        card.icon:Show()
+        local iconY = e.pile and 9 or 13
+        SetArt(card.icon, card, "Icon_" .. e.icon, (e.pile and 40 or 37) / ICON_FILL)
+        card.icon:SetAlpha(fade)
+        card.icon:SetPoint("CENTER", 0, iconY)
+    end
+
+    if e.pile then
+        SetLabel(card.first, e.first, 10.5, 52, -24, 1, edge)
+        card.second:Hide()
+        card.dist:Hide()
+    elseif e.second then
+        SetLabel(card.first, e.first, 9, 52, -11, fade)
+        SetLabel(card.second, e.second, 9, 52, -21, fade)
+    else
+        SetLabel(card.first, e.first, 9.5, 52, -13, fade)
+        card.second:Hide()
+    end
+    if not e.pile then
+        if e.dist then
+            SetLabel(card.dist, e.dist, 9, 52, e.second and -32 or -27, 0.62 * fade)
+        else
+            card.dist:Hide()
+        end
+    end
+    card.check:SetShown(e.done and true or false)
+    card.plus:SetShown(e.more and true or false)
+    card.plusRing:SetShown(e.more and true or false)
+    Tint(card.plusRing, colors.header)
+end
+
+--------------------------------------------------------------------------------
+-- What the cards are
+--------------------------------------------------------------------------------
+local Fill -- defined below
+
+local function GroupByKey(key)
+    for i, g in ipairs(GROUPS) do
+        if g.key == key then return g, i end
     end
 end
 
-local function PaintContent(frame, icon, size, iconY, haloRadius, haloY, fade)
-    fade = fade or 1
-    frame.halo:SetSize(haloRadius * 2, haloRadius * 2)
-    frame.halo:ClearAllPoints()
-    frame.halo:SetPoint("CENTER", 0, haloY)
-    frame.halo:SetAlpha((colors.light and 0.45 or 0.2) * fade)
-    SetArt(frame.icon, frame, "Icon_" .. icon, size / ICON_FILL)
-    frame.icon:SetAlpha(fade)
-    frame.icon:ClearAllPoints()
-    frame.icon:SetPoint("CENTER", 0, iconY)
+local function PlaceKinds(key)
+    -- the data kinds a card stands for, for the distance on it
+    if key == "weapon" then
+        local list = {}
+        for _, w in ipairs(ClassWeapons()) do list[#list + 1] = "weapon_" .. w.key end
+        return list
+    elseif key == "prof" then
+        local list = {}
+        for _, name in ipairs(UsefulProfessions(LearnedProfessions())) do list[#list + 1] = "prof_" .. name end
+        return list
+    elseif key == "vendor" then
+        return Places.VENDORS[1].kinds
+    elseif key == "class" then
+        local token = UnitClass and select(2, UnitClass("player"))
+        return token and ("class_" .. token) or nil
+    end
+    for _, cat in ipairs(Places.CATEGORIES) do
+        if cat.key == key then return cat.kind end
+    end
+    return nil
 end
 
-local function PaintEntry(cell)
-    local e = cell.entry
-    local fade = (e.done and not cell.lit) and 0.55 or 1
-    PaintCell(cell, cell.lit, e.learned, fade)
-    if e.second then
-        PaintContent(cell, e.icon, 37, 13, 24, 12, fade)
-        SetLabel(cell.first, e.first, 9, 62, -11)
-        SetLabel(cell.second, e.second, 9, 62, -21.5)
-    else
-        PaintContent(cell, e.icon, 47, 10, 29, 9, fade)
-        local long = #e.first
-        SetLabel(cell.first, e.first, long > 11 and 9 or 10.5, long > 13 and 58 or 62, -19)
-        cell.second:Hide()
+local function Shown(key)
+    return Places:IsEnabled(key) and (key ~= "pet" or IsHunter())
+end
+
+local function GroupHasAny(g)
+    for _, key in ipairs(g.keys) do
+        if Shown(key) then return true end
     end
-    cell.first:SetAlpha(fade)
-    cell.second:SetAlpha(fade)
-    cell.check:SetShown(e.done and true or false)
-    cell.plus:SetShown(e.more and true or false)
-    cell.plusRing:SetShown(e.more and true or false)
-    Tint(cell.plusRing, colors.header)
+    return false
+end
+
+local function Back()
+    return { back = true, first = "Back", click = function()
+        if sub == "tier" then sub, tierProf = "prof", nil else sub = nil end
+        Fill()
+    end }
+end
+
+-- The cards in the row that is showing now.
+local function Entries()
+    local list = {}
+    local g = GroupByKey(group)
+    if not g then return list end
+    if sub then list[1] = Back() end
+    if sub == "weapon" then
+        for _, w in ipairs(ClassWeapons()) do
+            local art = WEAPON_ART[w.key]
+            if art then
+                list[#list + 1] = { icon = art[1], first = art[2], second = art[3], dist = Distance("weapon_" .. w.key),
+                    click = function()
+                        Places:GoToCategory("weapon", w)
+                    end }
+            end
+        end
+    elseif sub == "prof" then
+        local learned = LearnedProfessions()
+        for _, name in ipairs(UsefulProfessions(learned)) do
+            local info = PROF_INFO[name]
+            if info then
+                list[#list + 1] = { icon = info[1], first = name, learned = learned[name] ~= nil, more = true,
+                    dist = Distance("prof_" .. name), click = function()
+                        tierProf, sub = name, "tier"
+                        Fill()
+                    end }
+            end
+        end
+    elseif sub == "tier" then
+        local name = tierProf
+        local learned, points = LearnedProfessions()
+        local held = RanksHeld(learned[name])
+        -- one card: your rank (it still sells recipes) until you have the points for the
+        -- next, then the next one takes its place. Not learned yet: Apprentice.
+        local upNext = held == 0 or CanLearnRank(name, held + 1, points[name])
+        local i = upNext and held + 1 or held
+        local rank = Places.RANKS[i]
+        local source = Places:RankSource(name, i)
+        list[#list + 1] = { icon = PROF_INFO[name][1], first = rank.name,
+            second = source and (source .. ", " .. rank.cap) or ("to " .. rank.cap),
+            learned = upNext, click = function()
+                Places:GoToCategory("prof", name, i)
+            end }
+    elseif sub == "vendor" then
+        for _, v in ipairs(Places.VENDORS) do
+            local art = VENDOR_ART[v.key]
+            list[#list + 1] = { icon = art[1], first = art[2], second = art[3],
+                dist = Distance(v.kinds or ("vendor_" .. v.key)), click = function()
+                    Places:GoToCategory("vendor", v)
+                end }
+        end
+    else
+        for _, key in ipairs(g.keys) do
+            if Shown(key) then
+                local more = key == "weapon" or key == "prof" or key == "vendor"
+                list[#list + 1] = { icon = MAIN_ART[key] or key, first = SHORT[key], more = more,
+                    dist = Distance(PlaceKinds(key)), click = function()
+                        if more then
+                            sub = key
+                            Fill()
+                        else
+                            Places:GoToCategory(key)
+                        end
+                    end }
+            end
+        end
+    end
+    return list
 end
 
 --------------------------------------------------------------------------------
 -- Layout and movement
 --------------------------------------------------------------------------------
--- Three rows opening to the right of the sign, as small as the list allows; more than
--- twelve adds a cell above and below, and a fifteenth a second one above.
-local function Spots(count)
-    local list = {}
-    local function Add(column, row)
-        list[#list + 1] = { x = R * SQ * (column + 2 + row / 2), y = -R * 1.5 * row, row = row }
-    end
-    local flat = math.min(count, 12)
-    local side = math.floor(flat / 3 + 0.5)
-    local middle = flat - 2 * side
-    for i = 0, side - 1 do
-        Add(-1 + i, -1)
-        Add(-2 + i, 1)
-    end
-    for i = 0, middle - 1 do Add(-1 + i, 0) end
-    if count > 12 then Add(1, -2) end
-    if count > 13 then Add(-1, 2) end
-    if count > 14 then Add(2, -2) end
-    -- reading order: top row first, left to right
-    table.sort(list, function(a, b)
-        if a.row ~= b.row then return a.row < b.row end
-        return a.x < b.x
-    end)
-    return list
+local shownGroups = {}
+
+local function SmoothStep(t)
+    return t * t * (3 - 2 * t)
 end
 
--- The ranks read left to right in the middle row.
-local function RankSpots(count)
-    local list = {}
-    for i = 1, count do
-        list[i] = { x = R * SQ * i, y = 0, row = 0 }
-    end
-    return list
+local function PileY(index)
+    return ((#shownGroups + 1) / 2 - index) * (CH + GAP)
 end
 
-local function Place(cell, ease)
-    local k = (0.35 + 0.65 * ease) * (cell.lit and 1.09 or 1)
-    cell:SetScale(k)
-    cell:ClearAllPoints()
-    cell:SetPoint("CENTER", comb, "CENTER", cell.spot.x * ease / k, cell.spot.y * ease / k)
-    cell:SetFrameLevel(comb:GetFrameLevel() + (cell.lit and 8 or 3))
-    cell:SetAlpha(math.min(1, progress * 1.6))
-end
-
--- The sign, and the cell under it (which turns into Back inside a second honeycomb)
-local function PaintHome()
-    local ease = progress * progress * (3 - 2 * progress)
-    local over = button:IsMouseOver()
-    if comb:IsShown() then
-        PaintCell(home, over and isOpen, false)
-        home:SetAlpha(sub and 1 or progress)
-    end
-    if sub then
-        sign:Hide()
-        local picture = sub == "tier" and PROF_INFO[tierProf][1] or MAIN_ART[sub] or sub
-        PaintContent(home, picture, over and 47 or 44, 10, 28, 9)
-        home.halo:Show()
-        home.icon:Show()
-        SetLabel(home.first, "Back", 11, 62, -19)
-    else
-        sign:Show()
-        home.halo:Hide()
-        home.icon:Hide()
-        home.first:Hide()
-        local size = (SIGN_SIZE - 4 * ease) * (over and 1.08 or 1) * COMB_SCALE
-        SetArt(sign.art, sign, "Icon_innsign", size / ICON_FILL)
-    end
-    home.second:Hide()
+local function PlaceCard(card, x, y, lit)
+    card:ClearAllPoints()
+    card:SetPoint("CENTER", comb, "CENTER", x, y + (lit and 10 or 0))
+    card:SetFrameLevel(comb:GetFrameLevel() + (lit and 12 or 4))
 end
 
 local function Layout()
-    local ease = progress * progress * (3 - 2 * progress)
-    for _, cell in ipairs(cells) do
-        if cell.entry then Place(cell, ease) end
+    local ease = SmoothStep(progress)
+    for index, g in ipairs(shownGroups) do
+        local pile = piles[g.key]
+        pile:SetAlpha(math.min(1, progress * 1.5))
+        PlaceCard(pile, PILE_X + CW / 2 - (1 - ease) * 40, PileY(index), false)
     end
-    PaintHome()
+    local gi
+    for index, g in ipairs(shownGroups) do
+        if g.key == group then gi = index end
+    end
+    if not gi then return end
+    local list = comb.list or {}
+    local n = #list
+    local cols = n > 8 and math.ceil(n / 2) or n
+    local rows = math.ceil(n / math.max(cols, 1))
+    local y0 = PileY(gi) + (rows - 1) * (CH + GAP) / 2
+    local x0 = PILE_X + CW + ROW_GAP + CW / 2
+    for i = 1, n do
+        local card = cards[i]
+        local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+        PlaceCard(card, x0 + col * STEP, y0 - row * (CH + GAP), card.lit)
+        card:SetAlpha(rowFade)
+    end
+end
+
+local function AnyOver()
+    if button and button:IsMouseOver() then return true end
+    for _, g in ipairs(shownGroups) do
+        if piles[g.key]:IsMouseOver() then return true end
+    end
+    for i = 1, #(comb.list or {}) do
+        if cards[i]:IsShown() and cards[i]:IsMouseOver() then return true end
+    end
+    return false
 end
 
 local function OnUpdate(_, elapsed)
@@ -389,10 +583,22 @@ local function OnUpdate(_, elapsed)
         end
         dirty = true
     end
-    local over = button:IsMouseOver()
-    if over ~= comb.overHome then
-        comb.overHome = over
+    if rowFade < 1 then
+        rowFade = math.min(1, rowFade + elapsed / 0.12)
         dirty = true
+    end
+    -- the fanned-out cards close a moment after the pointer has left them all
+    if isOpen and group then
+        if AnyOver() then
+            leftAt = nil
+        else
+            leftAt = (leftAt or 0) + elapsed
+            if leftAt >= HOLD then
+                leftAt = nil
+                group, sub, tierProf = nil, nil, nil
+                Fill()
+            end
+        end
     end
     if dirty then
         dirty = false
@@ -402,181 +608,136 @@ local function OnUpdate(_, elapsed)
 end
 
 --------------------------------------------------------------------------------
--- Cells and what is in them
+-- Building it
 --------------------------------------------------------------------------------
-local Fill -- defined below
-
 local function Close()
     isOpen = false
-    sub = nil
+    group, sub, tierProf = nil, nil, nil
     if comb and comb:IsShown() then
-        -- the cells slide back into the sign
-        for _, cell in ipairs(cells) do cell:EnableMouse(false) end
+        for _, pile in pairs(piles) do pile:EnableMouse(false) end
+        for _, card in ipairs(cards) do card:Hide() end
+        comb.list = {}
         dirty = true
     end
 end
 
-local function NewCell(index)
-    local cell = CreateFrame("Button", nil, comb)
-    cell:SetSize(R * SQ, R * 2)
-    cell:SetHitRectInsets(0, 0, R * 0.25, R * 0.25) -- rows meet without overlapping
-    Dress(cell)
-    cell.plus = NewTexture(cell, "OVERLAY", 1)
-    cell.plus:SetTexture(PATH .. "PlusDisc")
-    cell.plus:SetSize(16, 16)
-    cell.plus:SetPoint("CENTER", 24, 22)
-    cell.plusRing = NewTexture(cell, "OVERLAY", 2)
-    cell.plusRing:SetTexture(PATH .. "PlusRing")
-    cell.plusRing:SetSize(16, 16)
-    cell.plusRing:SetPoint("CENTER", 24, 22)
-    cell.check = NewTexture(cell, "OVERLAY", 3)
-    cell.check:SetTexture(PATH .. "CheckDisc")
-    cell.check:SetSize(16, 16)
-    cell.check:SetPoint("CENTER", 24, 22)
-    cell:SetScript("OnEnter", function(self)
+local function SetGroup(key)
+    if group == key then return end
+    group, sub, tierProf = key, nil, nil
+    Fill()
+end
+
+local function BuildPile(g)
+    local pile = NewPile(comb)
+    pile.group = g
+    pile:SetScript("OnEnter", function(self)
+        SetGroup(g.key) -- repaints every pile, so light this one afterwards
         self.lit = true
-        PaintEntry(self)
+        PaintCard(self, self.entry, g.color, true)
         dirty = true
     end)
-    cell:SetScript("OnLeave", function(self)
+    pile:SetScript("OnLeave", function(self)
         self.lit = false
-        if self.entry then PaintEntry(self) end
+        PaintCard(self, self.entry, g.color, false)
         dirty = true
     end)
-    cell:SetScript("OnClick", function(self)
-        if self.entry then self.entry.click() end
+    pile:SetScript("OnClick", function() SetGroup(g.key) end)
+    piles[g.key] = pile
+    return pile
+end
+
+local function BuildCard(index)
+    local card = NewCard(comb)
+    card:SetScript("OnEnter", function(self)
+        self.lit = true
+        PaintCard(self, self.entry, self.edgeColor, true)
+        dirty = true
     end)
-    cells[index] = cell
-    return cell
+    card:SetScript("OnLeave", function(self)
+        self.lit = false
+        if self.entry then PaintCard(self, self.entry, self.edgeColor, false) end
+        dirty = true
+    end)
+    card:SetScript("OnClick", function(self)
+        if not self.entry then return end
+        local e = self.entry
+        local more = e.more or e.back
+        e.click()
+        if not more and not e.back then Close() end
+    end)
+    cards[index] = card
+    return card
 end
 
-local function Entries()
-    local list = {}
-    if sub == "weapon" then
-        for _, w in ipairs(ClassWeapons()) do
-            local art = WEAPON_ART[w.key]
-            if art then
-                list[#list + 1] = { icon = art[1], first = art[2], second = art[3], click = function()
-                    Close()
-                    Places:GoToCategory("weapon", w)
-                end }
-            end
-        end
-    elseif sub == "prof" then
-        local learned = LearnedProfessions()
-        for _, name in ipairs(Places.PROFESSIONS) do
-            local info = PROF_INFO[name]
-            if info then
-                list[#list + 1] = { icon = info[1], first = name, learned = learned[name] ~= nil, more = true, click = function()
-                    tierProf, sub = name, "tier"
-                    progress = 0.35
-                    Fill()
-                end }
-            end
-        end
-    elseif sub == "tier" then
-        local name = tierProf
-        local held = RanksHeld(LearnedProfessions()[name])
-        for i, rank in ipairs(Places.RANKS) do
-            local source = Places:RankSource(name, i)
-            list[#list + 1] = { icon = PROF_INFO[name][1], first = rank.name,
-                second = source and (source .. ", " .. rank.cap) or ("to " .. rank.cap),
-                learned = i == held + 1, done = i <= held, click = function()
-                    Close()
-                    Places:GoToCategory("prof", name, i)
-                end }
-        end
-    elseif sub == "vendor" then
-        for _, v in ipairs(Places.VENDORS) do
-            local art = VENDOR_ART[v.key]
-            list[#list + 1] = { icon = art[1], first = art[2], second = art[3], click = function()
-                Close()
-                Places:GoToCategory("vendor", v)
-            end }
-        end
-    else
-        local hunter = UnitClass and select(2, UnitClass("player")) == "HUNTER"
-        for _, key in ipairs(MAIN_ORDER) do
-            if Places:IsEnabled(key) and (key ~= "pet" or hunter) then
-                local more = key == "weapon" or key == "prof" or key == "vendor"
-                list[#list + 1] = { icon = MAIN_ART[key] or key, first = SHORT[key], more = more, click = function()
-                    if more then
-                        sub = key
-                        progress = 0.35
-                        Fill()
-                    else
-                        Close()
-                        Places:GoToCategory(key)
-                    end
-                end }
-            end
-        end
-    end
-    return list
-end
-
--- Puts the current honeycomb's contents into the cells.
+-- Puts the current piles and row of cards in place.
 function Fill()
     colors = Colors()
-    local list = Entries()
-    local spots = sub == "tier" and RankSpots(#list) or Spots(#list)
+    wipe(shownGroups)
+    for _, g in ipairs(GROUPS) do
+        if GroupHasAny(g) then shownGroups[#shownGroups + 1] = g end
+    end
+    for _, g in ipairs(GROUPS) do
+        local pile = piles[g.key] or BuildPile(g)
+        local visible = false
+        for _, s in ipairs(shownGroups) do
+            if s == g then visible = true end
+        end
+        pile:SetShown(visible)
+        if visible then
+            pile.entry = { pile = true, icon = g.icon, first = g.name }
+            pile:EnableMouse(isOpen)
+            pile.lit = false
+            PaintCard(pile, pile.entry, g.color, false)
+        end
+    end
+    if group and not GroupByKey(group) then group = nil end
+    local list = group and Entries() or {}
+    local g = GroupByKey(group)
     for i, entry in ipairs(list) do
-        local cell = cells[i] or NewCell(i)
-        cell.entry, cell.spot = entry, spots[i]
-        cell:Show()
-        cell:EnableMouse(true)
-        cell.lit = false
-        PaintEntry(cell)
+        local card = cards[i] or BuildCard(i)
+        card.entry, card.edgeColor = entry, g.color
+        card.lit = false
+        card:Show()
+        PaintCard(card, entry, g.color, false)
     end
-    for i = #list + 1, #cells do
-        cells[i].entry = nil
-        cells[i]:Hide()
+    for i = #list + 1, #cards do
+        cards[i].entry = nil
+        cards[i]:Hide()
     end
+    comb.list = list
+    rowFade = 0
+    leftAt = nil
+    dirty = true
     Layout()
 end
 
 local function BuildComb()
-    comb = CreateFrame("Frame", "XalsXRPlacesMenu", button)
+    comb = CreateFrame("Frame", Host.frame .. "Menu", button)
     comb:SetSize(1, 1)
-    comb:SetScale(COMB_SCALE)
     comb:SetPoint("CENTER", button, "CENTER", 0, 0)
     comb:SetFrameStrata("DIALOG")
     comb:Hide()
-
-    home = CreateFrame("Frame", nil, comb)
-    home:SetSize(R * SQ, R * 2)
-    home:SetPoint("CENTER", comb, "CENTER", 0, 0)
-    home:SetFrameLevel(comb:GetFrameLevel() + 11)
-    Dress(home)
-
+    comb.list = {}
     comb:SetScript("OnUpdate", OnUpdate)
     -- Esc (or hiding the button) leaves it closed for next time.
     comb:SetScript("OnHide", function()
-        isOpen, sub, progress = false, nil, 0
-        sign:SetFrameStrata(button:GetFrameStrata())
-        sign:SetFrameLevel(button:GetFrameLevel() + 2)
-        PaintHome()
+        isOpen, progress = false, 0
+        group, sub, tierProf = nil, nil, nil
     end)
-    if UISpecialFrames then table.insert(UISpecialFrames, "XalsXRPlacesMenu") end
+    if UISpecialFrames then table.insert(UISpecialFrames, Host.frame .. "Menu") end
 end
 
 local function Open()
     if not comb then BuildComb() end
-    isOpen, sub = true, nil
+    isOpen = true
+    group, sub, tierProf = nil, nil, nil
     comb:Show()
-    -- the sign rides on top of its cell
-    sign:SetFrameStrata("DIALOG")
-    sign:SetFrameLevel(comb:GetFrameLevel() + 20)
     Fill()
 end
 
 local function OnClick()
     GameTooltip:Hide()
-    if isOpen and sub then
-        sub = sub == "tier" and "prof" or nil -- back one honeycomb
-        progress = 0.35
-        Fill()
-    elseif isOpen then
+    if isOpen then
         Close()
     else
         Open()
@@ -589,16 +750,18 @@ end
 local DEFAULT_POS = { point = "CENTER", x = 140, y = 120 }
 
 local function SavePosition(self)
-    if not XalsXRDB then return end
-    XalsXRDB.places = type(XalsXRDB.places) == "table" and XalsXRDB.places or {}
+    local db = Host.db()
+    if not db then return end
+    db.places = type(db.places) == "table" and db.places or {}
     local point, _, _, x, y = self:GetPoint()
     if Helpers.IsValidPoint({ point = point, x = x, y = y }) then
-        XalsXRDB.places.pos = { point = point, x = x, y = y }
+        db.places.pos = { point = point, x = x, y = y }
     end
 end
 
 function Places:ResetButtonPosition()
-    if XalsXRDB and type(XalsXRDB.places) == "table" then XalsXRDB.places.pos = nil end
+    local db = Host.db()
+    if db and type(db.places) == "table" then db.places.pos = nil end
     if button then
         button:ClearAllPoints()
         button:SetPoint(DEFAULT_POS.point, UIParent, DEFAULT_POS.point, DEFAULT_POS.x, DEFAULT_POS.y)
@@ -609,18 +772,15 @@ end
 function Places:Redraw()
     if not button then return end
     colors = Colors()
-    if comb and comb:IsShown() and isOpen then
-        Fill()
-    elseif comb then
-        PaintHome()
-    end
+    if comb and comb:IsShown() and isOpen then Fill() end
 end
 
 function Places:Init()
-    if not self.supported or button or not XalsXRDB then return end
+    local db = Host.db()
+    if not self.supported or self.standDown or button or not db then return end
     if not self:ButtonShown() then return end
 
-    button = CreateFrame("Button", "XalsXRPlacesButton", UIParent)
+    button = CreateFrame("Button", Host.frame .. "Button", UIParent)
     button:SetSize(BUTTON_W, BUTTON_H)
     button:SetMovable(true)
     button:SetClampedToScreen(true)
@@ -628,7 +788,7 @@ function Places:Init()
     button:RegisterForClicks("LeftButtonUp")
     button:RegisterForDrag("LeftButton")
 
-    local saved = type(XalsXRDB.places) == "table" and XalsXRDB.places.pos or nil
+    local saved = type(db.places) == "table" and db.places.pos or nil
     local pos = Helpers.SanitizePoint(saved, DEFAULT_POS)
     button:ClearAllPoints()
     button:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
@@ -639,7 +799,7 @@ function Places:Init()
     sign.art:SetPoint("CENTER", 0, 1)
 
     local function PaintSign(over)
-        local size = SIGN_SIZE * (over and 1.08 or 1) * COMB_SCALE
+        local size = SIGN_SIZE * (over and 1.08 or 1)
         SetArt(sign.art, sign, "Icon_innsign", size / ICON_FILL)
     end
     PaintSign(false)
@@ -650,16 +810,16 @@ function Places:Init()
         SavePosition(self)
     end)
     button:SetScript("OnEnter", function(self)
-        if isOpen then return end -- a tooltip would cover the honeycomb
         PaintSign(true)
+        if isOpen then return end -- a tooltip would cover the cards
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("|cff00ccffXal's XR: Places|r")
+        GameTooltip:AddLine("|cff00ccff" .. Host.tooltip .. "|r")
         GameTooltip:AddLine("|cff00ff00Click|r: Go to the nearest forge, mailbox, trainer and more.")
         GameTooltip:AddLine("|cff888888Drag|r: Move this")
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function()
-        if not isOpen then PaintSign(false) end
+        PaintSign(false)
         GameTooltip:Hide()
     end)
     button:SetScript("OnClick", OnClick)
