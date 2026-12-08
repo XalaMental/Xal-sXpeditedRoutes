@@ -1,5 +1,7 @@
 -- PlacesArrow.lua
--- Xal's Xpedited Routes
+-- SHARED between Xal's Xpedited Routes and Xal's Places. MASTER COPY:
+-- D:\WoW_Addons\Dev\Assets\Places\ - edit it there, then run sync.ps1. Anything that
+-- differs between the two addons comes from each one's PlacesHost.lua.
 --
 -- The family compass for Places (the same arrow as Xal's Quest Compass, with the Routes
 -- map in the middle): an arrowhead circling the map medallion to point the way, the yards and
@@ -8,7 +10,7 @@
 -- own, so Polestar's arrow, and anyone else's, carries on beside ours. Without Shortest Path
 -- it points straight at the place.
 --
--- Settings, in XalsXRDB.places:
+-- Settings, in the host's db().places:
 --   compass = false    use the older waypoint behavior instead (the compass is on by default)
 --   pathStyle          "line" (default) or "dots"
 --   arrowPos = {x,y}   where the compass sits, from the middle of the screen
@@ -18,7 +20,8 @@ addonTable.PlacesArrow = Arrow
 
 local Compass = addonTable.FamilyCompass -- the shared look (FamilyCompass.lua)
 
-local OWNER = "Xal's Xpedited Routes"
+local Host = addonTable.PlacesHost
+local OWNER = Host.title
 
 local FOLLOW_EVERY = 0.1 -- seconds between checks of where you are on the walk
 local REACHED = 8 -- yards: this close to a bend, the arrow moves on to the next
@@ -49,13 +52,14 @@ local shownYards
 local sinceFollow = 0
 
 local function Say(text)
-    print("|cff00ccffXal's XR:|r " .. text)
+    print("|cff00ccff" .. Host.chat .. ":|r " .. text)
 end
 
 local function Saved()
-    if not XalsXRDB then return nil end
-    XalsXRDB.places = type(XalsXRDB.places) == "table" and XalsXRDB.places or {}
-    return XalsXRDB.places
+    local db = Host.db()
+    if not db then return nil end
+    db.places = type(db.places) == "table" and db.places or {}
+    return db.places
 end
 
 local function API()
@@ -84,6 +88,21 @@ function Arrow:SetPathStyle(style)
     if s then s.pathStyle = style == "dots" and "dots" or nil end
 end
 
+-- Which silver arrow is picked, in an addon that carries them (PlacesHost.arrowLooks).
+function Arrow:GetLook()
+    local s = Saved()
+    for _, look in ipairs(Compass.LOOKS) do
+        if s and s.look == look.key then return look.key end
+    end
+    return Compass.LOOKS[1].key
+end
+
+function Arrow:SetLook(key)
+    local s = Saved()
+    if s then s.look = key end
+    if guide then guide.view:SetLook(self:GetLook()) end
+end
+
 --------------------------------------------------------------------------------
 -- The frame on screen
 --------------------------------------------------------------------------------
@@ -97,7 +116,7 @@ local function SavePosition(self)
 end
 
 local function CreateGuide()
-    guide = CreateFrame("Frame", "XalsXRPlacesCompass", UIParent)
+    guide = CreateFrame("Frame", Host.frame .. "Compass", UIParent)
     guide:SetSize(Compass.SIZE, Compass.SIZE)
     guide:SetFrameStrata("MEDIUM")
     guide:SetMovable(true)
@@ -107,11 +126,13 @@ local function CreateGuide()
     guide:SetScript("OnDragStart", guide.StartMoving)
     guide:SetScript("OnDragStop", SavePosition)
     guide:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" then Arrow:Stop() end
+        if button ~= "RightButton" then return end
+        local Places = addonTable.Places
+        if Places and Places.ClearTarget then Places:ClearTarget() else Arrow:Stop() end -- clears the pin and TomTom too
     end)
     guide:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("|cff00ccffXal's XR: Places|r")
+        GameTooltip:AddLine("|cff00ccff" .. Host.tooltip .. "|r")
         if title then GameTooltip:AddLine(title, 1, 1, 1, true) end
         GameTooltip:AddLine("Drag with |cff00ff00Left-Click|r to move.")
         GameTooltip:AddLine("|cffff9900Right-Click|r to cancel.")
@@ -127,6 +148,7 @@ local function CreateGuide()
     guide:SetPoint("CENTER", UIParent, "CENTER", x, y)
 
     guide.view = Compass.New(guide, Compass.PLACES_CENTER, true)
+    if Host.arrowLooks then guide.view:SetLook(Arrow:GetLook()) end
 end
 
 --------------------------------------------------------------------------------
@@ -229,7 +251,31 @@ local MINI_SIZE = { line = 3, edge = 5, dot = 4, rim = 6, gap = 8 }
 local MOST_DOTS = 600
 local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
+-- The trail's colors. Where the silver arrows are carried it is crimson with a silver edge
+-- and ends in their gem; otherwise the arrowhead's gold with a dark edge.
+local GEM_MARK = "Interface\\AddOns\\" .. addonName .. "\\Textures\\Arrow\\GemMark"
+local EDGE = Host.arrowLooks and { 0.84, 0.86, 0.91 } or { 0.04, 0.03, 0.04 }
+
+local function TrailColor()
+    if Host.arrowLooks then return 0.78, 0.13, 0.19 end
+    return Compass.LineColor()
+end
+
+-- The gem at the end of the trail.
+local function MarkEnd(pool, layer, anchor, x, y, size)
+    if not Host.arrowLooks then return end
+    if not pool.mark then
+        pool.mark = layer:CreateTexture(nil, "OVERLAY", nil, 3)
+        pool.mark:SetTexture(GEM_MARK)
+    end
+    pool.mark:SetSize(size, size)
+    pool.mark:ClearAllPoints()
+    pool.mark:SetPoint("CENTER", layer, anchor, x, y)
+    pool.mark:Show()
+end
+
 local function ClearPool(pool)
+    if pool.mark then pool.mark:Hide() end
     for _, list in ipairs({ pool.lines, pool.dots }) do
         for _, pair in ipairs(list) do
             pair.edge:Hide()
@@ -242,7 +288,7 @@ end
 -- screen unit into the layer's own.
 local function Paint(pool, layer, anchor, segments, size, unit, style)
     ClearPool(pool)
-    local r, g, b = Compass.LineColor()
+    local r, g, b = TrailColor()
     local used = 0
     local function Dot(x, y, inner, outer)
         used = used + 1
@@ -259,7 +305,7 @@ local function Paint(pool, layer, anchor, segments, size, unit, style)
             part[1]:SetPoint("CENTER", layer, anchor, x, y)
             part[1]:Show()
         end
-        pair.edge:SetVertexColor(0.04, 0.03, 0.04)
+        pair.edge:SetVertexColor(EDGE[1], EDGE[2], EDGE[3])
         pair.line:SetVertexColor(r, g, b)
     end
 
@@ -290,7 +336,7 @@ local function Paint(pool, layer, anchor, segments, size, unit, style)
             pair = { edge = layer:CreateLine(nil, "BORDER"), line = layer:CreateLine(nil, "OVERLAY") }
             pool.lines[i] = pair
         end
-        pair.edge:SetColorTexture(0.04, 0.03, 0.04)
+        pair.edge:SetColorTexture(EDGE[1], EDGE[2], EDGE[3])
         pair.line:SetColorTexture(r, g, b)
         pair.edge:SetThickness(size.edge * unit)
         pair.line:SetThickness(size.line * unit)
@@ -400,6 +446,10 @@ local function DrawLine()
         end
     end
     Paint(mapPool, mapLayer, "TOPLEFT", segments, MAP_SIZE, 1 / scale, Arrow:GetPathStyle())
+    local gx, gy = OnMap(goal, mapID, stitched)
+    if gx and (stitched or (gx >= 0 and gx <= 1 and gy >= 0 and gy <= 1)) then
+        MarkEnd(mapPool, mapLayer, "TOPLEFT", gx * width, -gy * height, 18 / scale)
+    end
 end
 
 -- A plain frame on the map's canvas, redrawn while the map is open. It sits
@@ -484,6 +534,15 @@ local function DrawMiniLine(north, west, continent, facing)
         end
     end
     Paint(miniPool, miniLayer, "CENTER", segments, MINI_SIZE, 1, Arrow:GetPathStyle())
+    if continent ~= goal.continent then return end
+    local x, y = Spot(goal)
+    local inside
+    if square then
+        inside = math.abs(x) <= radius and math.abs(y) <= radius
+    else
+        inside = x * x + y * y <= radius * radius
+    end
+    if inside then MarkEnd(miniPool, miniLayer, "CENTER", x, y, 12) end
 end
 
 --------------------------------------------------------------------------------
