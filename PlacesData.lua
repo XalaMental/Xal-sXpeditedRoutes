@@ -7,6 +7,9 @@ if WOW_PROJECT_CAMELOT == nil or WOW_PROJECT_ID ~= WOW_PROJECT_CAMELOT then retu
 -- prof_ spots have a fifth value, the highest rank taught: 1 Apprentice, 2 Journeyman, 3 Expert, 4 Artisan, 0 no
 -- rank (specialists). A sixth value, true, means that one rank only (a rank book seller or quest giver).
 local _, ns = ...
+-- The date the locations were last changed (yyyymmdd). With Routes and Xal's Places both
+-- installed, the newer of the two is used.
+ns.PLACES_VERSION = 20261130
 ns.PLACES = {
   [1411] = {
     anvil = { {52.0,40.5,"N","Anvil"}, {56.3,74.4,"N","Anvil"} },
