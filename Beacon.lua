@@ -8,10 +8,8 @@ local Brand = addonTable.BrandStyle
 local Compass = addonTable.FamilyCompass
 
 local frame = nil
-local arrow = nil
-local compass = nil -- the family compass (FamilyCompass.lua), the "compass" arrow style
-local textDistance = nil
-local textNode = nil
+local compass = nil -- the family arrow (FamilyCompass.lua)
+local walker = nil -- Shortest Path's walk to the stop, when it is installed (ShortestRoute.lua)
 local updateInterval = 0.05 -- 20 FPS for smoothness
 
 local PATH_CHECK_INTERVAL = 0.5 -- how often to judge "closer or farther", not every tick (avoids jitter)
@@ -22,70 +20,44 @@ local isOnPath = true
 local ON_PATH_COLOR = { 0.25, 0.95, 0.35 }
 local OFF_PATH_COLOR = { 0.95, 0.25, 0.25 }
 
-local ARROW_STYLES = {
-    custom3 = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Arrow3",
-    custom4 = "Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\RoutesArrow",
-    blizzard = "Interface\\Minimap\\MiniMap-DeadArrow",
-}
-Beacon.ARROW_STYLES = { "compass", "custom4", "custom3", "blizzard" }
-Beacon.ARROW_TEXTURES = ARROW_STYLES -- the settings page draws each style's real art next to its name
-Beacon.ARROW_STYLE_LABELS = {
-    custom3 = "Topdown 2D Arrow",
-    compass = "Compass (default)",
-    custom4 = "Chevron",
-    blizzard = "Blizzard (Default)",
-}
-
--- The compass is more than one texture, so it has no entry in ARROW_STYLES.
-local function UsingCompass()
-    local styleKey = (XalsXRDB and XalsXRDB.compassArrowStyle) or "compass"
-    return styleKey == "compass" or not ARROW_STYLES[styleKey]
+-- The three family arrows (FamilyCompass.LOOKS). A style saved by an older version
+-- (the medallion compass, chevron and so on) becomes Open arc.
+Beacon.ARROW_STYLES, Beacon.ARROW_STYLE_LABELS = {}, {}
+for _, look in ipairs(Compass.LOOKS) do
+    Beacon.ARROW_STYLES[#Beacon.ARROW_STYLES + 1] = look.key
+    Beacon.ARROW_STYLE_LABELS[look.key] = look.name
 end
 
--- Applies whichever arrow style is currently selected. Safe to call any time,
--- including before the frame exists yet (no-op in that case).
-local BASE_ARROW_SIZE = 52
-function Beacon:ApplyArrowStyle()
-    if not arrow then return end
-    local scale = (XalsXRDB and XalsXRDB.arrowScale) or 1
-    local useCompass = UsingCompass()
-    if useCompass then
-        frame:SetSize(Compass.SIZE * scale, Compass.SIZE * scale)
+function Beacon:ArrowLook()
+    local saved = XalsXRDB and XalsXRDB.compassArrowStyle
+    return Beacon.ARROW_STYLE_LABELS[saved] and saved or Beacon.ARROW_STYLES[1]
+end
+
+-- The silver art keeps its own color unless progress coloring tints it.
+local function Tint(color)
+    if color then
+        compass.head:SetVertexColor(color[1], color[2], color[3])
     else
-        frame:SetSize(70, 70)
-        arrow:SetTexture(ARROW_STYLES[XalsXRDB.compassArrowStyle])
-        arrow:SetVertexColor(1, 1, 1, 1)
-        local size = BASE_ARROW_SIZE * scale
-        arrow:SetSize(size, size)
-        arrow:SetTexCoord(0, 1, 0, 1)
-        arrow:SetRotation(0)
+        compass.head:SetVertexColor(1, 1, 1)
     end
-    arrow:SetShown(not useCompass)
-    if textDistance then
-        textDistance:SetShown(not useCompass)
-        textNode:SetShown(not useCompass)
-    end
-    if compass then
-        compass:SetShown(useCompass)
-        compass:Reset()
-        compass:SetHeadColor(nil)
-        self:ApplyTextScale()
-    end
+end
+
+local ARROW_AREA = 122 -- the arrow's square at 100%, which is also what you drag
+
+-- Applies whichever arrow style, scale and text size are picked. Safe to call any time,
+-- including before the frame exists yet (no-op in that case).
+function Beacon:ApplyArrowStyle()
+    if not compass then return end
+    local scale = (XalsXRDB and XalsXRDB.arrowScale) or 1
+    frame:SetSize(ARROW_AREA * scale, ARROW_AREA * scale)
+    compass:Reset()
+    compass:Layout(scale, (XalsXRDB and XalsXRDB.arrowTextScale) or 1)
+    compass:SetLook(self:ArrowLook())
     self:Retarget()
 end
 
-local BASE_DISTANCE_FONT = 15
-local BASE_NODE_FONT = 11
--- Scales the waypoint's distance + node-name text, driven by the "Waypoint text
--- size" slider so it can be enlarged for readability. Safe before Init (no-op).
 function Beacon:ApplyTextScale()
-    if not textDistance or not textNode then return end
-    local scale = (XalsXRDB and XalsXRDB.arrowTextScale) or 1
-    if compass then compass:Layout((XalsXRDB and XalsXRDB.arrowScale) or 1, scale) end
-    local fName = textDistance:GetFont()
-    textDistance:SetFont(fName, BASE_DISTANCE_FONT * scale, "OUTLINE")
-    local nName = textNode:GetFont()
-    textNode:SetFont(nName, BASE_NODE_FONT * scale, "OUTLINE")
+    self:ApplyArrowStyle()
 end
 
 function Beacon:Init()
@@ -142,27 +114,7 @@ function Beacon:Init()
         GameTooltip:Hide()
     end)
     
-    -- Navigation arrow in the center
-    arrow = frame:CreateTexture(nil, "ARTWORK")
-    arrow:SetPoint("CENTER", frame, "CENTER", 0, 0)
-    Beacon:ApplyArrowStyle()
-    
-    -- Distance text
-    textDistance = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    local fontName, fontSize, fontFlags = textDistance:GetFont()
-    textDistance:SetFont(fontName, 15, "OUTLINE")
-    textDistance:SetPoint("BOTTOM", frame, "BOTTOM", 0, -18)
-    textDistance:SetTextColor(1, 1, 1, 1) -- White
-    
-    -- Node name text
-    textNode = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    local fontNameN, fontSizeN, fontFlagsN = textNode:GetFont()
-    textNode:SetFont(fontNameN, 11, "OUTLINE")
-    textNode:SetPoint("TOP", frame, "TOP", 0, 14)
-    textNode:SetTextColor(0, 0.8, 1, 1) -- Bright blue
-
     compass = Compass.New(frame, Compass.ROUTE_CENTER, true)
-    -- Again, now that the writing and the compass exist: shows the picked style only.
     Beacon:ApplyArrowStyle()
 
     frame:Hide()
@@ -193,7 +145,13 @@ end
 
 function Beacon:Hide()
     if not frame then self:Init() end
+    if walker then walker:Clear() end
     frame:Hide()
+end
+
+-- the bends of the walk being followed, for the route line
+function Beacon:WalkBends(mapID)
+    return walker and walker:Bends(mapID) or {}
 end
 
 function Beacon:Retarget()
@@ -216,8 +174,7 @@ function Beacon:Retarget()
     else
         text = string.format("%s (%d/%d)", nodeLabel, index, total)
     end
-    textNode:SetText(text)
-    if compass then compass:SetName(text) end
+    compass:SetName(text)
     
     -- New target: don't judge progress against the previous node's distance
     lastPathDistance = nil
@@ -368,9 +325,20 @@ function Beacon:RunUpdateLoop()
     -- text) - only worth doing while the arrow is actually shown.
     if not frame or not frame:IsShown() then return end
     
+    -- With a walk to follow, point at its next bend and count the yards along it.
+    if not walker and addonTable.ShortestRoute.Follower then
+        walker = addonTable.ShortestRoute:Follower("XalsXpeditedRoutes-Compass")
+    end
+    if walker then
+        local north, west, after = walker:Step(mapID, target.x, target.y)
+        if north then
+            deltaX, deltaY = -west, north
+            distance = math.sqrt(north * north + west * west) + after
+        end
+    end
+
     -- Display the distance in yards
-    textDistance:SetText(string.format("%.0f yd", distance))
-    if compass then compass:SetYards(string.format("%.0f yd", distance)) end
+    compass:SetYards(string.format("%.0f yd", distance))
     
     -- Green when the distance to target is shrinking (on path), red when it's
     -- growing (off path) - checked every half-second rather than every tick so
@@ -389,16 +357,10 @@ function Beacon:RunUpdateLoop()
                 -- else: no significant change - keep whatever state it already was
             end
             lastPathDistance = distance
-            local color = isOnPath and ON_PATH_COLOR or OFF_PATH_COLOR
-            if UsingCompass() then
-                compass:SetHeadColor(color)
-            else
-                arrow:SetVertexColor(color[1], color[2], color[3], 1)
-            end
+            Tint(isOnPath and ON_PATH_COLOR or OFF_PATH_COLOR)
         end
     else
-        arrow:SetVertexColor(1, 1, 1, 1)
-        compass:SetHeadColor(nil)
+        Tint(nil)
     end
     
     -- The arrow texture points "up" (north, 0 degrees) by default. SetRotation()
@@ -411,9 +373,5 @@ function Beacon:RunUpdateLoop()
     
     local bearingToTarget = math.atan2(deltaX, deltaY)
     local totalRotationNeeded = playerFacing + bearingToTarget
-    if UsingCompass() then
-        compass:Point(-totalRotationNeeded)
-    else
-        arrow:SetRotation(-totalRotationNeeded)
-    end
+    compass:Point(-totalRotationNeeded)
 end
