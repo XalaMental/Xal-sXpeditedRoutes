@@ -1,5 +1,30 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.3.0 - December 8, 2026
+
+---
+
+Routes needed a fresh coat, so I gave it one, and then I kept going. Pretty much everything you see has new art: the settings window, the floating button, the Gather Tally, the arrows and the minimap button. While I was playing with it I got tired of a dungeon list that stacked on top of itself and showed me places I had no business walking into, so now it shows what your level has reached, split by faction. And if my mining tracking drops off, Routes puts it back and tells me. Thanks for being part of the Xal family - go have a look around.
+
+### 🆕 New
+- **A new look** - a redone settings window with a Home page, a search box and picture previews, plus new art for the floating button, pop-ups, What's New and the minimap button.
+- **Gather Tally** - no more box. Your haul floats over the world, each item edged in its quality color. Click the title to fold it.
+- **Three silver arrows** - Open arc, Needle and Ring replace the old arrow styles.
+- **Four new map markers** - Chevrons, Starburst, Swirl and Laurel.
+- **Three new node glows (WoW: Forever)** - Wisps, Crystal shards and Aurora.
+- **Dungeon list (WoW: Forever)** - every Forever dungeon, only the ones your level has reached, with Alliance and Horde tabs and names colored by who holds the zone.
+- **Tracking stays on (WoW: Forever)** - if herb or ore tracking drops off for any reason, Routes turns it back on and shows a small card. This is on by default.
+- **Places has new cards (WoW: Forever)** - the tavern sign now opens piles of cards, each showing how far the nearest one is, with a Nearest Vendor card for when you just need to sell.
+- **Works with Xal's Places (WoW: Forever)** - with both installed there is still one tavern sign, run by Routes, using whichever list of places is newer.
+
+### 🔧 Fixed
+- Our arrow now stays up with TomTom sync or Shortest Path installed. Shortest Path only works out the walk; Routes does the pointing.
+- A dungeon waypoint you cancel no longer comes back, and right-clicking the arrow takes the map pin with it.
+- The two columns of the dungeon list no longer overlap.
+
+### 🧹 Removed
+- The Live Nodes page (the live scan stopped working with Blizzard's November change), the skin picker, and the bordered style of the floating button.
+
 ## 3.2.1 - November 29, 2026
 
 ---
