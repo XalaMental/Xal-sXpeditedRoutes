@@ -43,11 +43,13 @@ function NodeHighlight:IsSupported()
 end
 
 -- The looks the settings page offers.
-NodeHighlight.STYLES = { "fire", "beam", "pulse", "sparkle", "spotlight", "rune", "storm", "reticle", "halo" }
+NodeHighlight.STYLES = { "fire", "beam", "pulse", "sparkle", "spotlight", "rune", "storm", "reticle", "halo",
+    "wisps", "shards", "aurora" }
 NodeHighlight.STYLE_LABELS = {
     fire = "Fire", beam = "Beam", pulse = "Pulse",
     sparkle = "Sparkle", spotlight = "Spotlight", rune = "Rune Circle", storm = "Storm Cloud",
     reticle = "Target Lock", halo = "Halo and Rays",
+    wisps = "Wisps", shards = "Crystal shards", aurora = "Aurora",
 }
 
 local function Secret(value)
@@ -337,6 +339,9 @@ local PINGS = {
     reticle = { interval = 3.2, from = 0.5, to = 1.4, strength = 0.35 },
 }
 local SPARKLE_COUNT = 16
+local WISP_TAIL = 7    -- the wisp and its fading tail
+local SHARD_COUNT = 7
+local VEIL_COUNT = 14
 
 local function Off(texture)
     texture:SetVertexColor(1, 1, 1, 0)
@@ -385,9 +390,10 @@ local function Animate(self, elapsed)
     local wr, wg, wb = Lerp(r, 1, 0.8), Lerp(g, 1, 0.8), Lerp(b, 1, 0.8)
 
     local alpha = arrive * (1 - 0.5 * locked)
-    local size = GLOW_SIZE * (1 + 0.4 * (1 - arrive)) -- tightens in as it arrives
+    local size = (self.glowSize or GLOW_SIZE) * (1 + 0.4 * (1 - arrive)) -- tightens in as it arrives
     local footY = -size * FOOT
-    local style = (XalsXRDB and XalsXRDB.nodeHighlightStyle) or "fire"
+    -- A settings picture keeps its own look; the real glow follows the saved one.
+    local style = self.style or (XalsXRDB and XalsXRDB.nodeHighlightStyle) or "fire"
 
     -- Start every layer off; the chosen look switches on only what it uses.
     Off(self.band); Off(self.ring); Off(self.flare); Off(self.flame); Off(self.flameBack)
@@ -397,6 +403,9 @@ local function Animate(self, elapsed)
     for _, mote in ipairs(self.motes) do Off(mote) end
     for _, ember in ipairs(self.embers) do Off(ember) end
     for _, sparkle in ipairs(self.sparkles) do Off(sparkle.star); Off(sparkle.halo) end
+    for _, orb in ipairs(self.orbs) do Off(orb) end
+    for _, shard in ipairs(self.shards) do Off(shard) end
+    for _, veil in ipairs(self.veils) do Off(veil) end
 
     -- A faint dark pool under every look so it still shows on snow and sand.
     self.shade:SetSize(size * 1.05, size * 1.05 * GROUND)
@@ -712,6 +721,72 @@ local function Animate(self, elapsed)
         end
     end
 
+    if style == "wisps" or style == "shards" or style == "aurora" then
+        -- A soft pool of the node's color for the three looks that circle it. The
+        -- node itself is part of the world, so the far side of each circle is drawn
+        -- dimmer and smaller instead of behind it.
+        local pool = size * (style == "aurora" and 1.1 or 1)
+        self.band:SetSize(pool, pool * GROUND * (style == "aurora" and 1.2 or 1))
+        self.band:ClearAllPoints()
+        self.band:SetPoint("CENTER", self, "CENTER", 0, footY)
+        Tint(self.band, r, g, b, alpha * Lerp(0.35, 0.75, ready))
+    end
+
+    if style == "wisps" then
+        -- Three bright wisps circling at different heights, each with a fading tail.
+        for k = 0, 2 do
+            for trail = 0, WISP_TAIL - 1 do
+                local orb = self.orbs[k * WISP_TAIL + trail + 1]
+                local angle = self.spin * 1.2 + k * TWO_PI / 3 - trail * 0.13
+                local depth = sin(angle)
+                local orbSize = size * (0.2 - trail * 0.015) * (1 - 0.15 * max(depth, 0))
+                orb:SetSize(orbSize, orbSize)
+                orb:ClearAllPoints()
+                orb:SetPoint("CENTER", self, "CENTER", cos(angle) * size * 0.5,
+                    footY + size * (0.22 + k * 0.17) + depth * size * 0.13)
+                local fade = (1 - trail / (WISP_TAIL + 1)) * (1 - 0.45 * max(depth, 0))
+                if trail == 0 then
+                    Tint(orb, wr, wg, wb, alpha * fade)
+                else
+                    Tint(orb, r, g, b, alpha * ready * fade)
+                end
+            end
+        end
+
+    elseif style == "shards" then
+        -- Cut crystal splinters turning slowly around the node, bobbing as they go.
+        for k, shard in ipairs(self.shards) do
+            local angle = self.spin * 0.55 + k * TWO_PI / #self.shards
+            local depth = sin(angle)
+            local height = size * (0.26 + 0.1 * (k % 3)) * (1 - 0.12 * max(depth, 0))
+            shard:SetSize(height, height)
+            shard:ClearAllPoints()
+            shard:SetPoint("CENTER", self, "CENTER", cos(angle) * size * 0.48,
+                footY + size * (0.2 + 0.16 * (1 + sin(self.phase * 1.1 + k * 2))) + depth * size * 0.12)
+            shard:SetRotation(depth * 0.25)
+            Tint(shard, lr, lg, lb, alpha * Lerp(0.5, 1, ready) * (1 - 0.4 * max(depth, 0)))
+        end
+
+    elseif style == "aurora" then
+        -- A ring of tall, soft curtains of light swaying around the node, most in
+        -- its color and every third one a cooler blue.
+        for k, veil in ipairs(self.veils) do
+            local angle = self.spin * 0.25 + k * TWO_PI / #self.veils
+            local depth = sin(angle)
+            local height = size * (0.8 + 0.4 * sin(self.phase * 0.75 + k * 1.9))
+            veil:SetSize(size * 0.34, height)
+            veil:ClearAllPoints()
+            veil:SetPoint("BOTTOM", self, "CENTER",
+                cos(angle) * size * 0.46 + sin(self.phase * 1.1 + k) * size * 0.03, footY + depth * size * 0.12 - height * 0.1)
+            local fade = alpha * Lerp(0.35, 0.7, ready) * (depth > 0 and 0.6 or 1)
+            if k % 3 == 0 then
+                Tint(veil, Lerp(0.35, 0.6, locked), Lerp(0.78, 0.6, locked), Lerp(1, 0.6, locked), fade)
+            else
+                Tint(veil, r, g, b, fade)
+            end
+        end
+    end
+
     -- Rings that ripple outward across the ground, on the beat this look uses.
     local ping = PINGS[style]
     self.nextPing = self.nextPing - elapsed
@@ -766,11 +841,17 @@ local function ApplyBeamColor(texture, r, g, b)
     end
 end
 
-local function BuildGlow()
-    glow = CreateFrame("Frame", nil, UIParent)
+local function BuildGlow(parent)
+    local glow = CreateFrame("Frame", nil, parent or UIParent)
     glow:SetSize(1, 1)
-    glow:SetFrameStrata("HIGH")
+    if not parent then glow:SetFrameStrata("HIGH") end
     glow:Hide()
+
+    -- Wisps, crystal shards and aurora.
+    glow.orbs, glow.shards, glow.veils = {}, {}, {}
+    for i = 1, 3 * WISP_TAIL do glow.orbs[i] = Layer(glow, "glow", "OVERLAY", 1) end
+    for i = 1, SHARD_COUNT do glow.shards[i] = Layer(glow, "shard", "OVERLAY", 2, "BLEND") end
+    for i = 1, VEIL_COUNT do glow.veils[i] = Layer(glow, "glow", "ARTWORK", -1) end
 
     glow.shade = Layer(glow, "halo", "BACKGROUND", -1, "BLEND")
     glow.band = Layer(glow, "halo", "BACKGROUND", 0)
@@ -839,6 +920,24 @@ local function BuildGlow()
     glow.appear, glow.ready, glow.phase, glow.spin, glow.nextPing = 0, 0, 0, 0, 0.5
     glow.r, glow.g, glow.b = 1, 1, 1
     glow:SetScript("OnUpdate", Animate)
+    return glow
+end
+
+-- One look playing on its own, for the settings page: herb green, within reach, standing
+-- on a point footUp pixels above the bottom of parent.
+function NodeHighlight:Preview(parent, style, size, footUp)
+    local picture = BuildGlow(parent)
+    local color = COLORS.herb
+    picture.style, picture.glowSize = style, size
+    picture.r, picture.g, picture.b = color[1], color[2], color[3]
+    picture.appear, picture.ready = 1, 1
+    picture.flame:SetTexture(ART .. "fire_flame_green.tga")
+    picture.flameBack:SetTexture(ART .. "fire_cluster_green.tga")
+    for _, ember in ipairs(picture.embers) do ember:SetTexture(ART .. "fire_embers_green.tga") end
+    ApplyBeamColor(picture.beam, Lerp(color[1], 1, 0.35), Lerp(color[2], 1, 0.35), Lerp(color[3], 1, 0.35))
+    picture:SetPoint("CENTER", parent, "BOTTOM", 0, footUp + size * FOOT)
+    picture:Show()
+    return picture
 end
 
 local function HideGlow()
@@ -899,7 +998,7 @@ local function Refresh()
         return
     end
 
-    if not glow then BuildGlow() end
+    if not glow then glow = BuildGlow() end
     local color = COLORS[kind]
     glow.r, glow.g, glow.b = color[1], color[2], color[3]
     glow.unable = unable == true
