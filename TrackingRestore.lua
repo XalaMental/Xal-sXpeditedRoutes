@@ -1,14 +1,16 @@
 -- TrackingRestore.lua
 -- Xal's Xpedited Routes
 --
--- WoW: Forever drops Find Herbs / Find Minerals when you die. With this option on, the
--- tracking is turned back on once you're alive again.
+-- WoW: Forever drops Find Herbs / Find Minerals now and then (when you die, and at other
+-- times too). With this option on, a check every few seconds (and whenever the game
+-- changes its tracking) turns the tracking back on if neither one is on. After a death it
+-- is also brought back as soon as you're alive again.
 --
 -- Forever also allows only one tracking at a time. Dual switches between the two every few
 -- seconds, for a character that has both.
 --
 -- Settings:
---   XalsXRDB.trackAfterDeath        true = on (off by default)
+--   XalsXRDB.trackAfterDeath        false = switched off (on by default)
 --   XalsXRDB.trackAfterDeathChoice  "herb", "ore", or nil = the one you last had on
 --   XalsXRDB.trackDual              true = switch between the two (off by default)
 --   XalsXRDB.trackDualSeconds       seconds between Dual's switches (default 10)
@@ -28,6 +30,7 @@ local FIRST_TRY = 1     -- seconds after coming back to life
 local RETRY = 1.5       -- seconds between tries
 local TRIES = 6         -- requests before giving up (combat and casting don't count)
 local DUAL_POLL = 0.5   -- seconds between Dual's looks at the tracking
+local KEEP_POLL = 3      -- seconds between looks at whether any tracking is on
 
 -- How long Dual leaves each tracking on (seconds). Not under 2: switching is a spell.
 TrackingRestore.MIN_SECONDS, TrackingRestore.MAX_SECONDS = 2, 30
@@ -48,6 +51,145 @@ end
 
 local function Dead()
     return UnitIsDeadOrGhost("player") and true or false
+end
+
+-- ── The card ─────────────────────────────────────────────────────────────────────────
+-- A small card at the top of the screen when this addon turns a tracking back on for you
+-- (or can't). Same look as the Xal's North Star quest cards: a dark 1 px edge, a dark
+-- translucent fill, and a soft 12 px glow around it, here in the tracking's own color
+-- (M magenta, H green, red when it couldn't). A ringed letter medallion, a title and one
+-- line under it. It slides in, stays, fades; a click closes it.
+local CARD_W, CARD_TOP = 300, -150
+local CARD_SLIDE_IN, CARD_FADE = 0.25, 0.6
+local CARD_STAYS, CARD_STAYS_BAD = 3, 6
+local CARD_COLORS = { herb = { 0.2, 1, 0.25 }, ore = { 1, 0.22, 0.95 }, bad = { 0.8, 0.19, 0.21 } }
+local CARD_LETTER = { herb = "H", ore = "M" }
+local TEX = "Interface\\AddOns\\" .. addonName .. "\\Textures\\"
+local FLAT = "Interface\\Buttons\\WHITE8x8"
+local CARD_REACH, CARD_INNER, CA, CB = 12, 3, 15 / 32, 17 / 32
+local card
+local lastCard = { kind = nil, bad = nil, at = 0 }
+
+-- The glow: one soft picture stretched around the card in eight pieces (the quest cards' way).
+local function BuildGlow(f)
+    local parts = {}
+    local function Piece(l, r, t, b)
+        local tex = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+        tex:SetTexture(TEX .. "TrackCardGlow.tga")
+        tex:SetTexCoord(l, r, t, b)
+        parts[#parts + 1] = tex
+        return tex
+    end
+    local function Corner(point, dx, dy, l, r, t, b)
+        local tex = Piece(l, r, t, b)
+        tex:SetSize(CARD_REACH + CARD_INNER, CARD_REACH + CARD_INNER)
+        tex:SetPoint(point, f, point, dx * CARD_REACH, dy * CARD_REACH)
+        return tex
+    end
+    local tl = Corner("TOPLEFT", -1, 1, 0, CA, 0, CA)
+    local tr = Corner("TOPRIGHT", 1, 1, CB, 1, 0, CA)
+    local bl = Corner("BOTTOMLEFT", -1, -1, 0, CA, CB, 1)
+    local br = Corner("BOTTOMRIGHT", 1, -1, CB, 1, CB, 1)
+    local function Between(a, aPoint, b, bPoint, ...)
+        local tex = Piece(...)
+        tex:SetPoint("TOPLEFT", a, aPoint, 0, 0)
+        tex:SetPoint("BOTTOMRIGHT", b, bPoint, 0, 0)
+    end
+    Between(tl, "TOPRIGHT", tr, "BOTTOMLEFT", CA, CB, 0, CA)
+    Between(bl, "TOPRIGHT", br, "BOTTOMLEFT", CA, CB, CB, 1)
+    Between(tl, "BOTTOMLEFT", bl, "TOPRIGHT", 0, CA, CA, CB)
+    Between(tr, "BOTTOMLEFT", br, "TOPRIGHT", CB, 1, CA, CB)
+    return parts
+end
+
+local function BuildCard()
+    local Brand = addonTable.BrandStyle
+    local f = CreateFrame("Button", nil, UIParent)
+    f:SetSize(CARD_W, 64)
+    f:SetFrameStrata("HIGH")
+    f:Hide()
+
+    f.glowParts = BuildGlow(f)
+    f.edge = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+    f.edge:SetTexture(FLAT)
+    f.edge:SetAllPoints()
+    f.edge:SetVertexColor(0, 0, 0, 0.45)
+    f.fill = f:CreateTexture(nil, "BACKGROUND", nil, -5)
+    f.fill:SetTexture(FLAT)
+    f.fill:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    f.fill:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+    f.fill:SetVertexColor(0.090, 0.102, 0.122, 0.82)
+
+    -- The medallion: the dark round disc with its ring, and the letter.
+    f.disc = f:CreateTexture(nil, "ARTWORK", nil, 1)
+    f.disc:SetTexture(TEX .. "Float\\PieceDiscOff.tga")
+    f.disc:SetSize(42, 42)
+    f.disc:SetPoint("CENTER", f, "LEFT", 33, 0)
+    f.letter = Brand.FS(f, "M", Brand.TITLE_FONT_PATH, 20, "", 1, 1, 1)
+    f.letter:SetPoint("CENTER", f, "LEFT", 33, 0)
+
+    f.title = Brand.FS(f, "", Brand.BODY_SEMIBOLD_FONT_PATH, 15, "", 1, 1, 1)
+    f.title:SetJustifyH("LEFT")
+    f.sub = Brand.FS(f, "", Brand.BODY_FONT_PATH, 12.5, "", 1, 1, 1)
+    f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -1)
+    f.sub:SetWidth(CARD_W - 66 - 16)
+    f.sub:SetJustifyH("LEFT")
+    f.sub:SetWordWrap(true)
+
+    f:SetScript("OnClick", function(self) self:Hide() end)
+    f:SetScript("OnUpdate", function(self, elapsed)
+        self.t = self.t + elapsed
+        local t = self.t
+        local out = CARD_SLIDE_IN + self.stays
+        local alpha, drop = 1, 0
+        if t < CARD_SLIDE_IN then
+            alpha = t / CARD_SLIDE_IN
+            drop = 10 * (1 - alpha)
+        elseif t >= out then
+            if t >= out + CARD_FADE then self:Hide() return end
+            alpha = 1 - (t - out) / CARD_FADE
+        end
+        self:SetAlpha(alpha)
+        self:ClearAllPoints()
+        self:SetPoint("TOP", UIParent, "TOP", 0, CARD_TOP + drop)
+    end)
+    return f
+end
+
+-- kind: "herb" or "ore" (picks the letter and color); sub: the line under the title; bad:
+-- the red "couldn't" version.
+local function ShowCard(kind, sub, bad)
+    if not (kind and TrackingRestore.LABELS[kind]) then return end
+    local now = GetTime()
+    -- The same card twice in a row (two ways of noticing the same thing) shows once.
+    if lastCard.kind == kind and lastCard.bad == bad and now - lastCard.at < 4 then return end
+    lastCard.kind, lastCard.bad, lastCard.at = kind, bad, now
+
+    if not card then card = BuildCard() end
+    local Brand = addonTable.BrandStyle
+    local body, desc = Brand.BODY_COLOR, Brand.DESC_COLOR
+    local c = bad and CARD_COLORS.bad or CARD_COLORS[kind]
+
+    for _, tex in ipairs(card.glowParts) do tex:SetVertexColor(c[1], c[2], c[3], 0.80) end
+    card.disc:SetVertexColor(math.min(c[1] * 1.3, 1), math.min(c[2] * 1.3, 1), math.min(c[3] * 1.3, 1), 1)
+    card.letter:SetText(bad and "!" or CARD_LETTER[kind])
+    card.letter:SetTextColor(c[1], c[2], c[3], 1)
+    card.title:SetText(TrackingRestore.LABELS[kind])
+    card.title:SetTextColor(body[1], body[2], body[3], 1)
+    card.sub:SetText(sub)
+    card.sub:SetTextColor(desc[1], desc[2], desc[3], 1)
+
+    -- Height from the text (the medallion makes it at least 64), then the text block
+    -- centered on the medallion.
+    local block = card.title:GetStringHeight() + 1 + card.sub:GetStringHeight()
+    local height = math.max(64, block + 22)
+    card:SetHeight(height)
+    card.title:ClearAllPoints()
+    card.title:SetPoint("TOPLEFT", card, "TOPLEFT", 66, -(height - block) / 2)
+
+    card.t, card.stays = 0, bad and CARD_STAYS_BAD or CARD_STAYS
+    card:SetAlpha(0)
+    card:Show()
 end
 
 -- What the game lists: listed[kind] = index in its tracking list, on = the gathering
@@ -94,13 +236,14 @@ local function Wanted(listed)
     return nil
 end
 
+-- On unless the player has switched it off (nothing saved yet counts as on).
 function TrackingRestore:IsEnabled()
-    return XalsXRDB and XalsXRDB.trackAfterDeath == true or false
+    return not (XalsXRDB and XalsXRDB.trackAfterDeath == false)
 end
 
 function TrackingRestore:SetEnabled(on)
     if not XalsXRDB then return end
-    XalsXRDB.trackAfterDeath = on and true or nil
+    XalsXRDB.trackAfterDeath = on and true or false
     if on then Remember() end
 end
 
@@ -194,7 +337,7 @@ local function AttemptPick(token, kind, tries)
     end
     if tries >= TRIES or not (listed and listed[kind]) then
         picked = nil
-        Say("Couldn't turn " .. TrackingRestore.LABELS[kind] .. " on - use the tracking button on your minimap.")
+        ShowCard(kind, "couldn't be turned on. Use the tracking button on your minimap.", true)
         return
     end
     pcall(C_Minimap.SetTracking, listed[kind], true)
@@ -259,12 +402,12 @@ local function Attempt(token, tries, asked)
 
     local listed, on, other = ReadTracking()
     if on then
-        if asked then Say(TrackingRestore.LABELS[on] .. " is back on.") end
+        if asked then ShowCard(on, "turned back on") end
         return
     end
     if other then return end -- another tracking spell is on: that was your pick
     if tries >= TRIES then
-        if asked then Say("Couldn't turn " .. TrackingRestore.LABELS[asked] .. " back on - use the tracking button on your minimap.") end
+        if asked then ShowCard(asked, "couldn't be turned on. Use the tracking button on your minimap.", true) end
         return
     end
 
@@ -288,6 +431,41 @@ local function Restore()
     C_Timer.After(FIRST_TRY, function() Attempt(token, 0, nil) end)
 end
 
+-- Keeps the tracking on for whatever reason it went off (a death, a loading screen, a
+-- mount, anything): looks at the game's tracking list and, if neither Find Herbs nor Find
+-- Minerals is on, asks for the wanted one. Runs on a short timer and whenever the game
+-- says its tracking changed. Quiet: the button shows what's on. Never fights another
+-- tracking spell you picked, and waits out a fight, a cast, looting or a flight.
+local keepAsked = nil   -- when this last asked the game to turn a tracking on
+local keepKind = nil    -- which one it asked for, until the game says it is on
+
+local function KeepTick()
+    if not TrackingRestore:IsEnabled() or died or Dead() or picked then return end
+    local listed, on, other = ReadTracking()
+    if not listed or on or other then return end
+    if TrackingRestore:IsDual() and listed.herb and listed.ore then return end -- Dual does it
+    local now = GetTime()
+    if keepAsked and now - keepAsked < RETRY then return end -- give the last request time
+    if Busy() then return end
+    local kind = Wanted(listed)
+    if not kind then return end
+    keepAsked, keepKind = now, kind
+    pcall(C_Minimap.SetTracking, listed[kind], true)
+end
+
+-- Called when the game changes its tracking: if it is the one KeepTick just asked for,
+-- the card says so.
+local function KeepConfirm()
+    if not keepKind or not keepAsked then return end
+    if GetTime() - keepAsked > 8 then keepKind = nil return end
+    local _, on = ReadTracking()
+    if on == keepKind then
+        local kind = keepKind
+        keepKind = nil
+        ShowCard(kind, "turned back on")
+    end
+end
+
 function TrackingRestore:Init()
     if not self.supported or self.frame then return end
     local frame = CreateFrame("Frame")
@@ -297,6 +475,7 @@ function TrackingRestore:Init()
         pcall(frame.RegisterEvent, frame, event)
     end
     self:UpdateDual()
+    self.keepTicker = C_Timer.NewTicker(KEEP_POLL, KeepTick)
     frame:SetScript("OnEvent", function(_, event)
         if event == "LOOT_OPENED" then
             looting = true
@@ -314,9 +493,13 @@ function TrackingRestore:Init()
                 died = true -- logged in or zoned while dead
             else
                 C_Timer.After(2, Remember)
+                C_Timer.After(3, KeepTick)
             end
         else
+            -- MINIMAP_UPDATE_TRACKING: the game changed its tracking.
             Remember()
+            KeepConfirm()
+            C_Timer.After(1, KeepTick)
         end
     end)
 end
