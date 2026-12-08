@@ -107,7 +107,7 @@ SlashCmdList["XALMORASXR"] = function(msg)
             Beacon:ApplyArrowStyle()
             print("|cff00ccffXal's XR:|r Waypoint arrow style set to |cff00ff00" .. Beacon.ARROW_STYLE_LABELS[subcommand] .. "|r.")
         else
-            print("|cff00ccffXal's XR:|r Current arrow style: |cff00ff00" .. (Beacon.ARROW_STYLE_LABELS[XalsXRDB.compassArrowStyle] or "Custom Arrow (default)") .. "|r")
+            print("|cff00ccffXal's XR:|r Current arrow style: |cff00ff00" .. Beacon.ARROW_STYLE_LABELS[Beacon:ArrowLook()] .. "|r")
             for _, key in ipairs(Beacon.ARROW_STYLES) do
                 print("  |cff00ff00" .. key .. "|r - " .. Beacon.ARROW_STYLE_LABELS[key])
             end
@@ -306,7 +306,7 @@ SlashCmdList["XALMORASXR"] = function(msg)
         print("  |cff00ff00/xxr glow|r - Toggles the colored glow behind markers.")
         print("  |cff00ff00/xxr proximity <20-500>|r - Sets the distance (yards) at which markers hide - always on.")
         print("  |cff00ff00/xxr maplayer|r - Shows which map layer is running and how many marker pins it holds.")
-        print("  |cff00ff00/xxr go <place>|r - Points your arrow at the nearest forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, general goods, food, reagents, ammo, pet trainer, a weapon master (for example /xxr go daggers), class trainer or a profession's trainer on your continent.")
+        print("  |cff00ff00/xxr go <place>|r - Points your arrow at the nearest forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, vendor (any kind), general goods, food, reagents, ammo, pet trainer, a weapon master (for example /xxr go daggers), class trainer or a profession's trainer on your continent.")
         print("  |cff00ff00/xxr sound|r - Plays the arrival, new-node and finish sounds and shows what each is set to.")
         print("  |cff00ff00/xxr dupdistance <5-50>|r - Sets how close two nodes must be to count as the same one.")
         print("  |cff00ff00/xxr freshness <0-60>|r - Skips nodes gathered within this many minutes when building a route (0 = off).")
