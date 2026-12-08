@@ -8,8 +8,8 @@
 ## X-Curse-Project-ID: 1632781
 ## SavedVariables: XalsXRDB
 ## SavedVariablesPerCharacter: XalsXRCharDB
-## IconTexture: Interface\AddOns\XalsXpeditedRoutes\Textures\AddonIcon
-## OptionalDeps: HereBeDragons, ShortestPathForever
+## IconTexture: Interface\AddOns\XalsXpeditedRoutes\Textures\Menu\MinimapBundle
+## OptionalDeps: HereBeDragons, ShortestPathForever, XalsPlaces
 
 
 libs\LibStub\LibStub.lua
@@ -21,6 +21,7 @@ Bootstrap.lua
 BrandStyle.lua
 XalsSkins.lua
 Xals3D.lua
+MenuArt.lua
 WhatsNew.lua
 Helpers.lua
 Engine.lua
@@ -43,6 +44,7 @@ TomTomBridge.lua
 SettingsPanel.lua
 RunTracker.lua
 DungeonNav.lua
+PlacesHost.lua
 PlacesData.lua
 PlacesArrow.lua
 Places.lua
