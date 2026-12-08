@@ -53,17 +53,17 @@ end
 -- and TomTom_Config.lua) - so the only thing we can do is point at TomTom's
 -- own options and suggest the values that keep its arrow from sitting on
 -- top of / hiding the actual node once you arrive.
-StaticPopupDialogs["XALXR_TOMTOM_TIP"] = {
-    text = "TomTom sync is on. Its arrow is TomTom's own, so this addon can't size it for you - but two tweaks in TomTom's own options (|cff00ff00/tomtom|r) help keep it from covering up the node when you arrive:\n\n|cffffcc00Scale|r - a smaller arrow overshadows less.\n|cffffcc00Arrival Distance|r - raise it a bit so the arrow switches away before you're standing right on top of the node.",
-    button1 = "Got it",
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    preferredIndex = 3,
-}
-
 function TomTomBridge:ShowIntegrationTip()
-    StaticPopup_Show("XALXR_TOMTOM_TIP")
+    addonTable.MenuArt.Popup("XalsXRTomTomPopup", {
+        title = "TomTom tip",
+        align = "LEFT",
+        text = "TomTom sync is on. Its arrow is TomTom's own, so this addon can't size it for you. Two changes in TomTom's own options (|cff6fe09a/tomtom|r) help keep it from covering the node when you arrive:",
+        items = {
+            "|cff6fe09aScale|r: a smaller arrow covers less.",
+            "|cff6fe09aArrival Distance|r: raise it a bit so the arrow switches away before you're standing on the node.",
+        },
+        buttons = { { "Got it" } },
+    })
 end
 
 -- True once this addon has successfully handed TomTom an active waypoint.
