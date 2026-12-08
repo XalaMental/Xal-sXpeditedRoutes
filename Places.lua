@@ -1,9 +1,11 @@
 -- Places.lua
--- Xal's Xpedited Routes
+-- SHARED between Xal's Xpedited Routes and Xal's Places. MASTER COPY:
+-- D:\WoW_Addons\Dev\Assets\Places\ - edit it there, then run sync.ps1. Anything that
+-- differs between the two addons comes from each one's PlacesHost.lua.
 --
 -- "Go to the nearest ..." for places you keep needing: forge, anvil, cooking fire, mailbox, stable master,
 -- innkeeper, flight master, bank, auction house, repair vendor, other vendors, pet trainer, weapon master, your class trainer and the
--- profession trainers. A tavern sign of its own opens a honeycomb (PlacesComb.lua); picking a place points
+-- profession trainers. A tavern sign of its own opens piles of cards (PlacesComb.lua); picking a place points
 -- your arrow at the nearest one in the zone you're standing in, the same way the Xperimental
 -- dungeon waypoint does (Blizzard's map pin when the client has it, TomTom when its sync is
 -- on, otherwise our own arrow).
@@ -12,7 +14,7 @@
 -- facts only and NOT yet verified in the client. The nearest one anywhere on your continent
 -- is found (not just in your zone), and a place that belongs to the other faction is skipped.
 --
--- All settings live in one saved table, XalsXRDB.places:
+-- All settings live in one saved table, the host's db().places:
 --   hide = true        the button is hidden
 --   pos = {point,x,y}  where the button sits
 --   off = { [key]=true }  categories switched off (everything is on by default)
@@ -22,6 +24,7 @@ addonTable.Places = Places
 
 local Helpers = addonTable.Helpers
 local Engine = addonTable.Engine
+local Host = addonTable.PlacesHost
 
 -- WoW: Forever only: the position data covers Classic zones, and the rest of this module
 -- (the button, its settings, /xxr go) stays off everywhere else.
@@ -91,6 +94,9 @@ Places.WEAPONS = {
 -- The vendors behind the Vendors choice. key is the end of the PlacesData kind
 -- ("vendor_<key>"); words are the names /xxr go understands.
 Places.VENDORS = {
+    -- the nearest of any of the four kinds below, for when you only want somewhere to sell
+    { key = "any",     label = "Vendor",                words = { "any", "anyvendor", "nearest", "nearestvendor", "sell" },
+      kinds = { "vendor_general", "vendor_food", "vendor_reagent", "vendor_ammo" } },
     { key = "general", label = "General goods vendor",  words = { "general", "goods", "generalgoods" } },
     { key = "food",    label = "Food and drink vendor", words = { "food", "drink", "water", "foodanddrink" } },
     { key = "reagent", label = "Reagent vendor",        words = { "reagent", "reagents" } },
@@ -140,16 +146,17 @@ local function WeaponByWord(text)
 end
 
 local function Say(text)
-    print("|cff00ccffXal's XR:|r " .. text)
+    print("|cff00ccff" .. Host.chat .. ":|r " .. text)
 end
 
 --------------------------------------------------------------------------------
 -- Settings (one table, defaults not stored until something changes)
 --------------------------------------------------------------------------------
 local function Saved()
-    if not XalsXRDB then return nil end
-    XalsXRDB.places = type(XalsXRDB.places) == "table" and XalsXRDB.places or {}
-    return XalsXRDB.places
+    local db = Host.db()
+    if not db then return nil end
+    db.places = type(db.places) == "table" and db.places or {}
+    return db.places
 end
 
 function Places:IsEnabled(key)
@@ -175,7 +182,7 @@ function Places:SetButtonShown(on)
     if not s then return end
     s.hide = (not on) or nil
     if self.button then
-        self.button:SetShown(on and true or false) -- the honeycomb goes with it
+        self.button:SetShown(on and true or false) -- the cards go with it
     elseif on then
         self:Init()
     end
@@ -230,25 +237,29 @@ function Places:Nearest(kind, want)
         return spot[3] == "N" or not side or spot[3] == side
     end
 
+    -- kind may also be a list of kinds (the nearest of any of them)
+    local kinds = type(kind) == "table" and kind or { kind }
     local playerContinent, pwx, pwy = WorldPoint(mapID, px, py)
     local best, bestYards, bestMap
 
     if playerContinent then
         for zoneMap, zone in pairs(addonTable.PLACES) do
-            local spots = zone[kind]
-            if spots then
-                for _, spot in ipairs(spots) do
-                    if Allowed(spot) then
-                        -- the world point of a spot never changes: worked out once and kept on the spot
-                        if spot.wc == nil then
-                            local c, wx, wy = WorldPoint(zoneMap, spot[1] / 100, spot[2] / 100)
-                            spot.wc, spot.wx, spot.wy = c or false, wx, wy
-                        end
-                        if spot.wc == playerContinent then
-                            local dx, dy = spot.wx - pwx, spot.wy - pwy
-                            local yards = math.sqrt(dx * dx + dy * dy)
-                            if not bestYards or yards < bestYards then
-                                best, bestYards, bestMap = spot, yards, zoneMap
+            for _, oneKind in ipairs(kinds) do
+                local spots = zone[oneKind]
+                if spots then
+                    for _, spot in ipairs(spots) do
+                        if Allowed(spot) then
+                            -- the world point of a spot never changes: worked out once and kept on the spot
+                            if spot.wc == nil then
+                                local c, wx, wy = WorldPoint(zoneMap, spot[1] / 100, spot[2] / 100)
+                                spot.wc, spot.wx, spot.wy = c or false, wx, wy
+                            end
+                            if spot.wc == playerContinent then
+                                local dx, dy = spot.wx - pwx, spot.wy - pwy
+                                local yards = math.sqrt(dx * dx + dy * dy)
+                                if not bestYards or yards < bestYards then
+                                    best, bestYards, bestMap = spot, yards, zoneMap
+                                end
                             end
                         end
                     end
@@ -258,12 +269,13 @@ function Places:Nearest(kind, want)
     else
         -- no world conversion on this client: only the zone you are in
         local zone = addonTable.PLACES[mapID]
-        local spots = zone and zone[kind]
-        for _, spot in ipairs(spots or {}) do
-            if Allowed(spot) then
-                local yards = Helpers.NodeDistanceYards(Engine, mapID, px, py, spot[1] / 100, spot[2] / 100)
-                if yards and (not bestYards or yards < bestYards) then
-                    best, bestYards, bestMap = spot, yards, mapID
+        for _, oneKind in ipairs(kinds) do
+            for _, spot in ipairs(zone and zone[oneKind] or {}) do
+                if Allowed(spot) then
+                    local yards = Helpers.NodeDistanceYards(Engine, mapID, px, py, spot[1] / 100, spot[2] / 100)
+                    if yards and (not bestYards or yards < bestYards) then
+                        best, bestYards, bestMap = spot, yards, mapID
+                    end
                 end
             end
         end
@@ -291,11 +303,13 @@ function Places:SetUseRouter(on)
     if s then s.noRouter = (not on) or nil end
 end
 
-local ROUTER_OWNER = "XalsXpeditedRoutes"
+local ROUTER_OWNER = Host.owner
 
 -- Returns true when Shortest Path Forever took the destination; otherwise false plus a short
 -- reason (shown in chat so a refusal can be seen, not guessed).
 local function SetTargetViaRouter(mapID, x, y, label)
+    -- An addon with Host.ownArrow points with its own arrow and starts no journey there.
+    if Host.ownArrow then return false, nil end
     local s = Saved()
     if s and s.noRouter then return false, nil end -- switched off: nothing to say
     local spf = _G.ShortestPathForever
@@ -310,15 +324,26 @@ local function SetTargetViaRouter(mapID, x, y, label)
     return false, "it refused the route (answer: " .. tostring(started) .. (why and (", " .. tostring(why)) or "") .. ")"
 end
 
+-- What we put on the maps, so one right-click on the compass can take all of it away again.
+local placed = {}
+
+local function RemoveTomTom()
+    local uid = placed.tomtom
+    placed.tomtom = nil
+    if uid and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, uid) end
+end
+
 -- Hands the spot to TomTom when its sync is on. True when TomTom took it.
 local function SetTomTom(mapID, x, y, label)
-    if not (XalsXRDB and XalsXRDB.tomtomSyncEnabled and TomTom and TomTom.AddWaypoint) then return false end
-    return (pcall(function()
-        TomTom:AddWaypoint(mapID, x, y, {
-            title = label, persistent = false, minimap = true, world = true, silent = true, crazy = true,
-            cleardistance = 10, arrivaldistance = 10,
-        })
-    end))
+    local db = Host.db()
+    if not (db and db.tomtomSyncEnabled and TomTom and TomTom.AddWaypoint) then return false end
+    RemoveTomTom() -- the last one of ours goes, so only the newest is ever left
+    local ok, uid = pcall(TomTom.AddWaypoint, TomTom, mapID, x, y, {
+        title = label, persistent = false, minimap = true, world = true, silent = true, crazy = true,
+        cleardistance = 10, arrivaldistance = 10,
+    })
+    if ok and type(uid) == "table" then placed.tomtom = uid end
+    return ok
 end
 
 -- Points the arrow at a spot.
@@ -339,13 +364,16 @@ local function SetTarget(mapID, x, y, label)
 
     local viaRouter, reason = SetTargetViaRouter(mapID, x, y, label)
     if viaRouter then return true end
-    if reason then Say("Straight arrow instead: " .. reason .. ".") end
+    local fallback = addonTable.DungeonBeacon and "Straight arrow" or "Map pin"
+    if reason then Say(fallback .. " instead: " .. reason .. ".") end
     pcall(function()
-        if C_Map.SetUserWaypoint and CreateVector2D then
+        -- no pin beside our own arrow with Shortest Path there: it would start a journey to it
+        if C_Map.SetUserWaypoint and CreateVector2D and not (Host.ownArrow and _G.ShortestPathForever) then
             C_Map.SetUserWaypoint({ uiMapID = mapID, position = CreateVector2D(x, y) })
             if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
                 C_SuperTrack.SetSuperTrackedUserWaypoint(true)
             end
+            placed.userPin = true
         end
     end)
 
@@ -353,12 +381,41 @@ local function SetTarget(mapID, x, y, label)
 
     local beacon = addonTable.DungeonBeacon
     if beacon and beacon.Show then
-        if tomtomActive then
+        if tomtomActive and not Host.ownArrow then
             if beacon.Clear then beacon:Clear() end
         else
             beacon:Show(mapID, x, y, label)
         end
     end
+end
+
+-- Takes away everything Places has pointed at you: the compass, a walk Shortest Path was
+-- asked for, TomTom's arrow and the map pin. Right-clicking the compass and /xplaces stop
+-- both come here, so nobody has to open the world map to clear it.
+function Places:ClearTarget()
+    local compass = addonTable.PlacesArrow
+    if compass then compass:Stop() end
+
+    local spf = _G.ShortestPathForever
+    if type(spf) == "table" and type(spf.API) == "table" and type(spf.API.Cancel) == "function" then
+        pcall(spf.API.Cancel, ROUTER_OWNER)
+    end
+
+    RemoveTomTom()
+
+    -- with Host.ownArrow, cancelling removes whatever pin is on the map
+    if placed.userPin or Host.ownArrow then
+        placed.userPin = false
+        pcall(function()
+            if C_Map.ClearUserWaypoint then C_Map.ClearUserWaypoint() end
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                C_SuperTrack.SetSuperTrackedUserWaypoint(false)
+            end
+        end)
+    end
+
+    local beacon = addonTable.DungeonBeacon
+    if beacon and beacon.Clear then beacon:Clear() end
 end
 
 -- Up to three "Name in Zone" for a kind anywhere in the world, for your faction.
@@ -415,23 +472,20 @@ function Places:GoToCategory(key, profession, rank)
     if key == "weapon" then
         -- here "profession" carries the weapon skill (a WEAPONS entry)
         if type(profession) ~= "table" then
-            Say("Say which weapon, for example /xxr go daggers or /xxr go weapon two-handed swords.")
+            Say("Say which weapon, for example " .. Host.command .. " daggers or " .. Host.command .. " weapon two-handed swords.")
             return false
         end
         return self:GoToKind("weapon_" .. profession.key, profession.label .. " weapon master")
     elseif key == "vendor" then
-        -- here "profession" carries the vendor (a VENDORS entry)
-        if type(profession) ~= "table" then
-            Say("Say which vendor: /xxr go general goods, food, reagents or ammo.")
-            return false
-        end
-        return self:GoToKind("vendor_" .. profession.key, profession.label)
+        -- here "profession" carries the vendor (a VENDORS entry); with none, any vendor will do
+        if type(profession) ~= "table" then profession = self.VENDORS[1] end
+        return self:GoToKind(profession.kinds or ("vendor_" .. profession.key), profession.label)
     elseif key == "class" then
         local token = select(2, UnitClass("player"))
         if not token then Say("Couldn't tell your class.") return false end
         return self:GoToKind("class_" .. token, "Class trainer")
     elseif key == "prof" then
-        if not profession then Say("Say which profession, for example /xxr go mining.") return false end
+        if not profession then Say("Say which profession, for example " .. Host.command .. " mining.") return false end
         if rank then return self:GoToRank(profession, rank) end
         return self:GoToKind("prof_" .. profession, profession .. " trainer")
     end
@@ -443,15 +497,21 @@ function Places:GoToCategory(key, profession, rank)
     return false
 end
 
--- Backs "/xxr go <word>": a place word (forge, mailbox, inn ...) or a profession name.
+-- Backs "<command> go <word>": a place word (forge, mailbox, inn ...) or a profession name.
 function Places:GoByWord(text)
+    if self.standDown then
+        local routes = _G.XalsRoutesPlaces
+        if routes then return routes:GoByWord(text) end
+        Say("Xal's Xpedited Routes is running Places: use /xxr go " .. (text or ""))
+        return false
+    end
     if not self.supported then
         Say("Places only works on WoW: Forever.")
         return false
     end
     text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" then
-        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession (for example /xxr go mining).")
+        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, vendor, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession (for example " .. Host.command .. " mining).")
         return false
     end
     -- "weapon daggers" / "weapon master daggers": the weapon words after the category word
@@ -467,13 +527,39 @@ function Places:GoByWord(text)
             return self:GoToCategory("prof", name)
         end
     end
-    Say("I don't know \"" .. text .. "\". Try forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession.")
+    Say("I don't know \"" .. text .. "\". Try forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, vendor, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession.")
     return false
 end
 
--- The button and its honeycomb are in PlacesComb.lua.
+--------------------------------------------------------------------------------
+-- Living beside each other: Routes carries Places, and Xal's Places is the same thing on
+-- its own. With both installed there is one tavern sign, run by Routes, and whichever of
+-- the two has the newer locations supplies them.
+--------------------------------------------------------------------------------
+if Host.standalone then
+    _G.XalsPlacesData = { version = addonTable.PLACES_VERSION, places = addonTable.PLACES }
+else
+    _G.XalsRoutesPlaces = Places
+end
+
+-- Decided at login, when every addon has loaded.
+local function SettleWithTheOther()
+    if Host.standalone then
+        local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("XalsXpeditedRoutes")
+        Places.standDown = (loaded and Places.supported) and true or false
+    else
+        local other = _G.XalsPlacesData
+        if type(other) == "table" and type(other.places) == "table"
+            and (other.version or 0) > (addonTable.PLACES_VERSION or 0) then
+            addonTable.PLACES = other.places
+        end
+    end
+end
+
+-- The button and its cards are in PlacesComb.lua.
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
-    Places:Init()
+    SettleWithTheOther()
+    if not Places.standDown then Places:Init() end
 end)
