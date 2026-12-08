@@ -397,54 +397,176 @@ local function ConfigureSlot(slot, nodeType, pinSize)
     end
 end
 
--- Xperimental dungeon-waypoint button, in its own popup list. Retail-only (the
--- waypoint API doesn't exist on Classic), so the button stays hidden there.
+-- Xperimental dungeon-waypoint button: a stone archway, and a list that floats over the
+-- world with nothing behind it.
 local function DungeonNavAvailable()
-    return (C_Map and C_Map.SetUserWaypoint) and true or false
+    local nav = addonTable.DungeonNav
+    return (nav and nav.Available and nav:Available()) and true or false
+end
+
+local SIDE_COLORS = { a = { 0.31, 0.64, 1 }, h = { 1, 0.55, 0.18 } }
+local SIDE_NAMES = { a = "|cff4fa3ff(Alliance)|r", h = "|cffff8c2e(Horde)|r" }
+local DOOR_ROW = 21
+local DOOR_COLUMN = 240
+
+local function FloatingWords(parent, font, size, color)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFont(font, size, "OUTLINE")
+    fs:SetTextColor(color[1], color[2], color[3], 1)
+    fs:SetShadowColor(0, 0, 0, 1)
+    fs:SetShadowOffset(2, -2)
+    return fs
+end
+
+local function DungeonRow(menu, dungeon)
+    local Brand = addonTable.BrandStyle
+    local row = CreateFrame("Button", nil, menu)
+    row:SetHeight(DOOR_ROW)
+
+    local mark = row:CreateTexture(nil, "ARTWORK")
+    mark:SetSize(6, 6)
+    mark:SetPoint("LEFT", row, "LEFT", 2, 0)
+    mark:SetRotation(math.pi / 4)
+    mark:SetColorTexture(0.55, 0.58, 0.63, 1)
+
+    local color = SIDE_COLORS[dungeon.side] or { 0.9, 0.91, 0.93 }
+    local name = FloatingWords(row, Brand.BODY_FONT_PATH, 13, color)
+    name:SetPoint("LEFT", row, "LEFT", 15, 0)
+    name:SetText(dungeon.name)
+    local levels = FloatingWords(row, Brand.BODY_FONT_PATH, 11, { 0.73, 0.75, 0.8 })
+    levels:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+    levels:SetText(dungeon.levels or "")
+
+    row.wide = 15 + name:GetStringWidth() + (dungeon.levels and levels:GetStringWidth() + 14 or 0) + 4
+
+    row:SetScript("OnEnter", function(self)
+        mark:SetColorTexture(0.31, 0.88, 0.88, 1)
+        local info = dungeon.mapID and C_Map.GetMapInfo(dungeon.zoneID or dungeon.mapID)
+        if info then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(info.name .. " " .. (SIDE_NAMES[dungeon.side] or "(Contested)"), 1, 1, 1)
+            GameTooltip:Show()
+        end
+    end)
+    row:SetScript("OnLeave", function()
+        mark:SetColorTexture(0.55, 0.58, 0.63, 1)
+        GameTooltip:Hide()
+    end)
+    row:SetScript("OnClick", function()
+        addonTable.DungeonNav:Command(dungeon.name)
+        menu:Hide()
+    end)
+    return row
 end
 
 local function BuildDungeonMenu()
-    local template = BackdropTemplateMixin and "BackdropTemplate" or nil
-    local menu = CreateFrame("Frame", "XalsXRDungeonMenu", UIParent, template)
+    local Brand = addonTable.BrandStyle
+    local menu = CreateFrame("Frame", "XalsXRDungeonMenu", UIParent)
     menu:SetFrameStrata("DIALOG")
     menu:SetClampedToScreen(true)
-    menu:EnableMouse(true)
     menu:Hide()
-    -- Dark body with the family 3D rim round it (Xals3D.lua).
-    local Brand = addonTable.BrandStyle
-    local body = menu:CreateTexture(nil, "BACKGROUND")
-    body:SetAllPoints()
-    body:SetColorTexture(Brand.WINDOW_BG[1], Brand.WINDOW_BG[2], Brand.WINDOW_BG[3], 0.97)
-    Brand.Rim(menu, "inner", menu, 5, 18)
 
-    local dungeons = (addonTable.DungeonNav and addonTable.DungeonNav.SEASON2) or {}
-    local width, pad, rowH = 178, 8, 18
+    local header = FloatingWords(menu, Brand.TITLE_FONT_PATH, 15, { 0.31, 0.78, 0.47 })
+    header:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, 0)
+    header:SetText("Waypoint to dungeon")
+    local line = addonTable.MenuArt.Rule(menu, 2)
+    line:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, -20)
+    line:SetWidth(190)
 
-    local header = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    header:SetPoint("TOPLEFT", pad, -pad)
-    header:SetText("|cff00ccffWaypoint to dungeon:|r")
+    local none = FloatingWords(menu, Brand.BODY_FONT_PATH, 13, { 0.73, 0.75, 0.8 })
+    none:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, -28)
+    none:SetText("No dungeons at your level yet.")
 
-    local y = -pad - rowH
-    for _, d in ipairs(dungeons) do
-        local dungeon = d
-        local row = CreateFrame("Button", nil, menu)
-        row:SetSize(width - pad * 2, rowH)
-        row:SetPoint("TOPLEFT", pad, y)
-        local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("LEFT", 2, 0)
-        fs:SetText(dungeon.name)
-        row:SetScript("OnEnter", function() fs:SetTextColor(1, 0.82, 0) end)
-        row:SetScript("OnLeave", function() fs:SetTextColor(1, 1, 1) end)
-        row:SetScript("OnClick", function()
-            if addonTable.DungeonNav and addonTable.DungeonNav.Command then
-                addonTable.DungeonNav:Command(dungeon.name)
-            end
-            menu:Hide()
-        end)
-        y = y - rowH
+    local all = {}
+    for i, dungeon in ipairs(addonTable.DungeonNav:List()) do
+        local row = DungeonRow(menu, dungeon)
+        row.minLevel = dungeon.levels and tonumber(dungeon.levels:match("^%d+"))
+        row.side = dungeon.side
+        all[i] = row
     end
 
-    menu:SetSize(width, pad * 2 + rowH + #dungeons * rowH)
+    -- Alliance / Horde tabs under the title. Your own faction's view holds its dungeons and
+    -- the contested ones; the other tab holds only the ones in that faction's areas.
+    local mine = ({ Alliance = "a", Horde = "h" })[UnitFactionGroup("player") or ""]
+    local sided = false
+    for _, row in ipairs(all) do
+        if row.side then sided = true end
+    end
+    local tabs = {}
+    if mine and sided then
+        local order = mine == "a" and { "a", "h" } or { "h", "a" }
+        local x = 0
+        for _, side in ipairs(order) do
+            local tab = CreateFrame("Button", nil, menu)
+            tab.side = side
+            tab.words = FloatingWords(tab, Brand.BODY_SEMIBOLD_FONT_PATH, 13, SIDE_COLORS[side])
+            tab.words:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
+            tab.words:SetText(side == "a" and "Alliance" or "Horde")
+            -- (the game can report no text width the first time a font is used)
+            local wide = math.max(math.ceil(tab.words:GetStringWidth()), side == "a" and 56 or 44)
+            tab:SetSize(wide, 19)
+            tab:SetPoint("TOPLEFT", menu, "TOPLEFT", x, -26)
+            tab.under = tab:CreateTexture(nil, "ARTWORK")
+            tab.under:SetColorTexture(SIDE_COLORS[side][1], SIDE_COLORS[side][2], SIDE_COLORS[side][3], 1)
+            tab.under:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
+            tab.under:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+            tab.under:SetHeight(2)
+            tab:SetScript("OnClick", function(self)
+                menu.view = self.side
+                menu:Layout()
+            end)
+            tabs[#tabs + 1] = tab
+            x = x + wide + 18
+        end
+    end
+    local top = #tabs > 0 and 50 or 26
+    none:ClearAllPoints()
+    none:SetPoint("TOPLEFT", menu, "TOPLEFT", 0, -top - 2)
+
+    -- Only the dungeons your level has reached; re-done on every open, since you level up.
+    function menu:Layout()
+        local level = UnitLevel("player")
+        local view = self.view or mine
+        for _, tab in ipairs(tabs) do
+            local on = tab.side == view
+            local color = on and SIDE_COLORS[tab.side] or { 0.73, 0.75, 0.8 }
+            tab.words:SetTextColor(color[1], color[2], color[3], 1)
+            tab.under:SetShown(on)
+        end
+        local rows = {}
+        for _, row in ipairs(all) do
+            local usable = not row.minLevel or level >= row.minLevel
+            if usable and #tabs > 0 then
+                if view == mine then
+                    usable = not row.side or row.side == mine
+                else
+                    usable = row.side == view
+                end
+            end
+            row:SetShown(usable)
+            if usable then rows[#rows + 1] = row end
+        end
+
+        -- a long list runs in two columns
+        local per = #rows > 14 and math.ceil(#rows / 2) or math.max(#rows, 1)
+        local widths = {}
+        for i, row in ipairs(rows) do
+            row.column, row.line = math.ceil(i / per), (i - 1) % per
+            -- Never narrower than DOOR_COLUMN: the game can report no text width the first
+            -- time a font is used, which stacked the two columns on top of each other.
+            widths[row.column] = math.max(widths[row.column] or DOOR_COLUMN, math.ceil(row.wide))
+        end
+        for _, row in ipairs(rows) do
+            local x = row.column == 1 and 0 or widths[1] + 22
+            row:SetWidth(widths[row.column])
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", self, "TOPLEFT", x, -top - row.line * DOOR_ROW)
+        end
+
+        none:SetShown(#rows == 0)
+        local width = (widths[1] or DOOR_COLUMN) + (widths[2] and widths[2] + 22 or 0)
+        self:SetSize(math.max(width, 190), top + per * DOOR_ROW)
+    end
     return menu
 end
 
@@ -463,16 +585,18 @@ local function CreateDungeonContainer()
 
     local tex = frame:CreateTexture(nil, "ARTWORK")
     tex:SetAllPoints()
-    tex:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\DungeonNavIcon_Test")
+    tex:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Menu\\DungeonArch")
     frame.tex = tex
     local hl = frame:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.25)
+    hl:SetTexture("Interface\\AddOns\\XalsXpeditedRoutes\\Textures\\Menu\\DungeonArch")
+    hl:SetBlendMode("ADD")
+    hl:SetAlpha(0.35)
 
     frame:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("|cff00ccffXal's XR: Dungeon waypoint |cff888888(Xperimental)|r")
-        GameTooltip:AddLine("|cff00ff00Click|r: pick a Season 2 dungeon to waypoint to.")
+        GameTooltip:AddLine("|cff00ff00Click|r: pick a dungeon to waypoint to.")
         GameTooltip:AddLine("|cff888888Drag|r: Move this")
         GameTooltip:Show()
     end)
@@ -484,6 +608,8 @@ local function CreateDungeonContainer()
         else
             dungeonMenu:ClearAllPoints()
             dungeonMenu:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
+            dungeonMenu.view = nil -- always opens on your own faction
+            dungeonMenu:Layout()
             dungeonMenu:Show()
         end
     end)
