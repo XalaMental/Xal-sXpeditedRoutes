@@ -1,10 +1,8 @@
 -- LetterButton.lua
 -- Xal's Xpedited Routes
 --
--- The floating button on WoW: Forever: one letter, and round buttons when you right-click.
--- Two styles, picked on the Floating Button settings page: "bordered" (the default: a
--- raised rim and dark background that grows to hold what pops out) and "floating"
--- (just the art, over the world).
+-- The floating button on WoW: Forever: one letter, and round buttons when you right-click,
+-- floating over the world with nothing behind them.
 --   Left-click   switch tracking: M (Mining), H (Herbs), D (Dual)
 --   Right-click  three round buttons pop out - mining route on the letter's left, herb
 --                route on its right (each with its node count underneath) and the Gather
@@ -46,18 +44,12 @@ local NAMES = { ore = "Mining", herb = "Herbs", dual = "Dual" }
 
 -- Where each round button ends up, from the letter's middle
 local PIECES = {
-    { key = "mine",  art = "PieceMine",  x = -38, y = 0,   color = { 1, 0.22, 0.95 } },
+    { key = "mine",  art = "PieceMine",  x = -38, y = 0,   color = { 0.34, 0.78, 1 } },
     { key = "tally", art = "PieceTally", x = 0,   y = -34 },
-    { key = "herb",  art = "PieceHerb",  x = 38,  y = 0,   color = { 0.2, 1, 0.25 } },
+    { key = "herb",  art = "PieceHerb",  x = 38,  y = 0,   color = { 0.49, 0.88, 0.42 } },
 }
 
--- The bordered style's panel, in button units from the letter's middle: half width and
--- height when closed, and how far the sides and bottom reach when open. The room between
--- the rim and what's inside is deliberate.
-local PANEL = { closedW = 39, closedH = 37, openW = 76, openB = 66 }
-local PANEL_CORNER = 17
-
-local api, display, hit, highlight, panel = nil, nil, nil, nil, nil
+local api, display, hit, highlight = nil, nil, nil, nil
 local pieces = {}
 local shown = "ore"
 local open, progress = false, 0
@@ -72,56 +64,6 @@ end
 
 function LetterButton:IsOpen()
     return open
-end
-
-LetterButton.STYLES = { "bordered", "floating" }
-LetterButton.STYLE_LABELS = { bordered = "Bordered", floating = "Free floating" }
-
-function LetterButton.Style()
-    return (XalsXRDB and XalsXRDB.buttonStyle == "floating") and "floating" or "bordered"
-end
-
--- The raised rim and dark background, in the skin's colors.
-local function MakePanel(parent)
-    local Brand = addonTable.BrandStyle
-    local frame = CreateFrame("Button", nil, parent)
-    local function Inside(layer)
-        local tex = frame:CreateTexture(nil, layer)
-        tex:SetPoint("TOPLEFT", 4.5, -4.5)
-        tex:SetPoint("BOTTOMRIGHT", -4.5, 4.5)
-        return tex
-    end
-    local fill = Inside("BACKGROUND")
-    local shade = Inside("BORDER") -- a little light at the top, a little dark at the bottom
-    shade:SetColorTexture(1, 1, 1, 1)
-    if shade.SetGradient and CreateColor then
-        shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.22), CreateColor(1, 1, 1, 0.09))
-    else
-        shade:Hide()
-    end
-    local rim = Brand.Rim(frame, "outer", frame, 0, PANEL_CORNER)
-    function frame:Color()
-        fill:SetColorTexture(Brand.WINDOW_BG[1], Brand.WINDOW_BG[2], Brand.WINDOW_BG[3], 0.93)
-        rim:SetKind("outer")
-    end
-    function frame:Fit(anchor, left, right, top, bottom)
-        self:ClearAllPoints()
-        self:SetPoint("TOPLEFT", anchor, "CENTER", left, top)
-        self:SetPoint("BOTTOMRIGHT", anchor, "CENTER", right, bottom)
-    end
-    frame:Color()
-    return frame
-end
-
--- The panel's edges when it is `p` of the way open (0 to 1). It only widens toward the
--- sides that have a round button.
-local function PanelBounds(p, mine, herb)
-    local e = p * p * (3 - 2 * p)
-    local wide = PANEL.closedW + (PANEL.openW - PANEL.closedW) * e
-    local left = mine and wide or PANEL.closedW
-    local right = herb and wide or PANEL.closedW
-    local low = PANEL.closedH + (PANEL.openB - PANEL.closedH) * e
-    return -left, right, PANEL.closedH, -low
 end
 
 -- The letter currently on the button (1 = M, 2 = H, 3 = D), for the settings previews
@@ -293,14 +235,6 @@ local function LayoutPieces()
             piece:Hide()
         end
     end
-    if panel and panel:IsShown() then
-        local mine, herb = false, false
-        for _, piece in ipairs(pieces) do
-            if piece.known and piece.key == "mine" then mine = true end
-            if piece.known and piece.key == "herb" then herb = true end
-        end
-        panel:Fit(display.root, PanelBounds(progress, mine, herb))
-    end
 end
 
 local function Look()
@@ -350,7 +284,7 @@ local function OnUpdate(_, elapsed)
     if moving then Draw() end
 end
 
--- The circle and picture of one round button (also used by the settings previews).
+-- The circle and picture of one round button.
 local function DressPiece(piece, info)
     piece.key = info.key
     piece.homeX, piece.homeY = info.x, info.y
@@ -360,17 +294,8 @@ local function DressPiece(piece, info)
     piece.art = piece:CreateTexture(nil, "ARTWORK")
     piece.art:SetAllPoints()
     piece.art:SetTexture(PATH .. info.art)
-    -- The crystal and leaf are added over themselves, faintly, so their color stands out.
-    -- Not the bag: that washes its browns and gold out.
-    if info.key ~= "tally" then
-        local boost = piece:CreateTexture(nil, "ARTWORK", nil, 1)
-        boost:SetAllPoints()
-        boost:SetTexture(PATH .. info.art)
-        boost:SetBlendMode("ADD")
-        boost:SetAlpha(0.3)
-    end
     if info.key == "tally" then
-        piece.disc:Hide() -- the bag's picture carries its own black circle and gold ring
+        piece.disc:Hide() -- the bag's picture carries its own ring
     end
     piece.color, piece.digits = info.color, {}
 end
@@ -417,68 +342,11 @@ local function ToggleOpen()
     end
 end
 
--- Shows the style picked in the settings.
-function LetterButton:ApplyStyle()
-    if not display then return end
-    local bordered = LetterButton.Style() == "bordered"
-    panel:SetShown(bordered)
-    display.shadowSpan = bordered and 2.0 or nil
-    display.shadow:SetAlpha(bordered and 0.7 or 1)
-    LayoutPieces()
-    Draw()
-end
-
-function LetterButton:ApplySkin()
-    if panel then panel:Color() end
-end
-
--- A still picture of the open button in one style, for the settings page. Built around the
--- letter's middle on its own frame; returns that frame so the caller can place it.
-function LetterButton:Preview(parent, style)
-    local picture = CreateFrame("Frame", nil, parent)
-    picture:SetSize(1, 1)
-    if style == "bordered" then
-        local back = MakePanel(picture)
-        back:SetFrameLevel(picture:GetFrameLevel())
-        back:EnableMouse(false)
-        back:Fit(picture, PanelBounds(1, true, true))
-    end
-    local art = addonTable.RouteEffects:Create(picture, self.SIZE)
-    if style == "bordered" then
-        art.shadowSpan = 2.0
-        art.shadow:SetAlpha(0.7)
-    end
-    art:Draw(3, nil, 0)
-    for _, info in ipairs(PIECES) do
-        local piece = CreateFrame("Frame", nil, picture)
-        piece:SetFrameLevel(picture:GetFrameLevel() + 12)
-        piece:SetSize(PIECE_SIZE, PIECE_SIZE)
-        piece:SetPoint("CENTER", picture, "CENTER", info.x, info.y)
-        DressPiece(piece, info)
-        if info.key ~= "tally" then SetCount(piece, info.key == "mine" and 172 or 241) end
-    end
-    return picture
-end
-
 -- Builds the button inside QuickButton's movable frame.
 function LetterButton:Attach(container, callbacks)
     api = callbacks
     container:SetSize(self.SIZE, self.SIZE)
     display = addonTable.RouteEffects:Create(container, self.SIZE)
-
-    -- Behind everything; it also drags the button, and right-clicking it opens or closes
-    panel = MakePanel(container)
-    panel:SetFrameLevel(container:GetFrameLevel())
-    panel:RegisterForClicks("RightButtonUp")
-    panel:SetScript("OnClick", function()
-        ToggleOpen()
-        Draw()
-    end)
-    panel:RegisterForDrag("LeftButton")
-    panel:SetScript("OnDragStart", api.DragStart)
-    panel:SetScript("OnDragStop", api.DragStop)
-    panel:HookScript("OnEnter", api.HoverEnter)
-    panel:HookScript("OnLeave", api.HoverLeave)
 
     hit = CreateFrame("Button", nil, container)
     hit:SetSize(HIT_SIZE, HIT_SIZE)
@@ -516,7 +384,7 @@ function LetterButton:Attach(container, callbacks)
 
     container:SetScript("OnUpdate", OnUpdate)
     Look()
-    self:ApplyStyle()
+    Draw()
 end
 
 function LetterButton:Refresh()
