@@ -1,7 +1,8 @@
 -- DungeonNav.lua
 -- Xal's Xpedited Routes
 --
--- Xperimental (WIP): sets a navigation waypoint to a Mythic+ dungeon's entrance.
+-- Xperimental (WIP): sets a navigation waypoint to a dungeon's entrance - every dungeon
+-- on WoW: Forever, and the Mythic+ pool on Retail.
 -- Where the entrance has been *discovered*, it reads the game's own dungeon-entrance
 -- data, so those coordinates are always exactly right. A small hand-kept table is
 -- the fallback for entrances you haven't visited yet - and it is deliberately left
@@ -9,10 +10,9 @@
 -- than none. Waypoints use Blizzard's built-in super-tracked map pin (the on-screen
 -- distance indicator), and mirror to TomTom if that sync option is on.
 --
--- Retail-only: Season 2 Mythic+ and the C_Map.SetUserWaypoint / C_EncounterJournal
--- APIs this leans on don't exist on the Classic clients. Everything here is guarded
--- and pcall-wrapped, so on any client where an API is missing it just prints a note
--- and does nothing - it can never error on load.
+-- Forever and Retail only. Everything that may be missing on a client is guarded and
+-- pcall-wrapped, so it can never error on load. The addon's own arrow (DungeonBeacon.lua)
+-- does the pointing; the game's map pin is set as well where the client has one.
 local addonName, addonTable = ...
 local DungeonNav = addonTable.DungeonNav
 
@@ -51,17 +51,59 @@ DungeonNav.TIMEWAYS_HUB = { uiMapID = 2393, x = 0.421, y = 0.582 } -- Silvermoon
 -- dungeon command.
 DungeonNav.pendingPortalTarget = nil
 
--- The waypoint we most recently set, kept around so OnZoneChanged() can
--- silently reassert it. Dungeon nav destinations are often far away and
--- necessarily cross several zone boundaries just to walk there - unlike a
--- gathering route, that's expected and fine, so nothing here should ever
--- drop on a normal zone change. Reported live 2026-08-17 ("totally drops
--- upon a zone change"); reasserting on every zone-change event is a robust
--- fix regardless of the exact underlying cause (native waypoints, TomTom,
--- and this addon's own compass can all lose track of a far-off target
--- independently - reapplying all three together sidesteps having to prove
--- which one actually dropped it). Cleared on arrival.
+-- The waypoint we most recently set. While there is one, the gathering route leaves
+-- TomTom's single arrow alone (TomTomBridge.lua). Cleared on arrival or cancel.
 DungeonNav.activeTarget = nil
+
+local FOREVER_CLIENT = WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
+
+-- WoW: Forever, lowest level first. mapID is the zone holding the door; side is who holds
+-- that zone ("a", "h", or nil when contested). The older dungeons give the door as the
+-- instance's corpse point from the client's Map table (continent, north, west). Forever's
+-- new ones have no such point, so theirs are map percentages (x, y) from published guides.
+DungeonNav.FOREVER = {
+    { name = "Ragefire Chasm",            levels = "13-18", mapID = 1454, side = "h", continent = 1, north = 1816.76,   west = -4423.37 },
+    { name = "The Hall of Thanes",        levels = "13-18", mapID = 1455, side = "a", x = 27.8, y = 47.9 },
+    { name = "Ruins of Lordaeron",        levels = "15-20", mapID = 1458, zoneID = 1420, side = "h", x = 72.4, y = 11.6 },
+    { name = "Wailing Caverns",           levels = "15-24", mapID = 1413, side = "h", continent = 1, north = -751.13,   west = -2209.24 },
+    { name = "Deadmines",                 levels = "17-26", mapID = 1436, side = "a", continent = 0, north = -11207.80, west = 1681.15 },
+    { name = "Shadowfang Keep",           levels = "20-30", mapID = 1421, side = "h", continent = 0, north = -230.99,   west = 1571.57 },
+    { name = "Blackfathom Deeps",         levels = "24-32", mapID = 1440, continent = 1, north = 4249.12,  west = 748.39 },
+    { name = "Stormwind Stockade",        levels = "24-32", mapID = 1453, side = "a", continent = 0, north = -8762.38,  west = 848.01 },
+    { name = "Excavation Site: Wetlands", levels = "26-31", mapID = 1437, x = 47.9, y = 56.5 },
+    { name = "City of Dalaran",           levels = "28-33", mapID = 1416, x = 8.8, y = 59.6 },
+    { name = "Razorfen Kraul",            levels = "29-38", mapID = 1413, side = "h", continent = 1, north = -4459.45,  west = -1660.21 },
+    { name = "Gnomeregan",                levels = "29-38", mapID = 1426, side = "a", continent = 0, north = -5162.66,  west = 931.60 },
+    { name = "Scarlet Monastery",         levels = "30-38", mapID = 1420, side = "h", continent = 0, north = 2892.24,   west = -811.26 },
+    { name = "The Drowned City",          levels = "35-40", mapID = 1434, x = 21.4, y = 27.9 },
+    { name = "Razorfen Downs",            levels = "37-46", mapID = 1413, side = "h", continent = 1, north = -4662.88,  west = -2535.87 },
+    { name = "Krol'dok Stronghold",       levels = "40-45", mapID = 2548, x = 37.5, y = 37.4 },
+    { name = "Uldaman",                   levels = "41-51", mapID = 1418, continent = 0, north = -6060.18, west = -2955.00 },
+    { name = "Zul'Farrak",                levels = "44-54", mapID = 1446, continent = 1, north = -6790.58, west = -2891.28 },
+    { name = "Maraudon",                  levels = "46-55", mapID = 1443, continent = 1, north = -1432.70, west = 2924.98 },
+    { name = "Alcaz Prison",              levels = "48-53", mapID = 1445, x = 75.4, y = 13.9 },
+    { name = "Sunken Temple",             levels = "50-60", mapID = 1435, continent = 0, north = -10170.10, west = -3995.97 },
+    { name = "Blackrock Depths",          levels = "52-60", mapID = 1427, continent = 0, north = -7178.09, west = -928.64 },
+    { name = "Dire Maul",                 levels = "54-60", mapID = 1444, continent = 1, north = -3908.03, west = 1130.00 },
+    { name = "Blackrock Spire",           levels = "55-60", mapID = 1428, continent = 0, north = -7522.53, west = -1233.04 },
+    { name = "Blackmaw Hold",             levels = "55-60", mapID = 1447, x = 38.7, y = 33.4 },
+    { name = "The Shaper's Terrace",      levels = "58-60", mapID = 1449, x = 48.1, y = 6.1 },
+    { name = "Scholomance",               levels = "58-60", mapID = 1422, continent = 0, north = 1274.78,  west = -2552.56 },
+    { name = "Stratholme",                levels = "58-60", mapID = 1423, continent = 0, north = 3392.32,  west = -3378.48 },
+}
+
+function DungeonNav:IsForever()
+    return FOREVER_CLIENT
+end
+
+function DungeonNav:Available()
+    return (FOREVER_CLIENT or (C_Map and C_Map.SetUserWaypoint)) and true or false
+end
+
+-- the dungeons this client offers
+function DungeonNav:List()
+    return FOREVER_CLIENT and self.FOREVER or self.SEASON2
+end
 
 local function HasWaypointAPI()
     return C_Map and C_Map.SetUserWaypoint and CreateVector2D
@@ -154,6 +196,16 @@ local function LocationFor(dungeon, discovered)
     if XalsXRDB and XalsXRDB.dungeonCoords and XalsXRDB.dungeonCoords[dungeon.name] then
         return XalsXRDB.dungeonCoords[dungeon.name]
     end
+    if dungeon.continent then
+        local _, position = C_Map.GetMapPosFromWorldPos(dungeon.continent,
+            CreateVector2D(dungeon.north, dungeon.west), dungeon.mapID)
+        if not position then return nil end
+        local x, y = position:GetXY()
+        return { uiMapID = dungeon.mapID, x = x, y = y }
+    end
+    if dungeon.mapID then
+        return { uiMapID = dungeon.mapID, x = dungeon.x / 100, y = dungeon.y / 100 }
+    end
     if dungeon.uiMapID and dungeon.x and dungeon.y then
         return { uiMapID = dungeon.uiMapID, x = dungeon.x, y = dungeon.y }
     end
@@ -169,29 +221,25 @@ end
 -- line and the activeTarget bookkeeping - used when OnZoneChanged reasserts an
 -- already-active target rather than setting a genuinely new one.
 function DungeonNav:SetWaypoint(uiMapID, x, y, label, silent)
-    if not HasWaypointAPI() then
-        print("|cffff9900Xal's XR:|r Dungeon waypoints need a modern (retail) client.")
+    if not self:Available() then
+        print("|cffff9900Xal's XR:|r Dungeon waypoints aren't available on this client.")
         return false
     end
-    local ok = pcall(function()
-        C_Map.SetUserWaypoint({ uiMapID = uiMapID, position = CreateVector2D(x, y) })
-        if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-            C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-        end
-    end)
-    if not ok then
-        print("|cffff9900Xal's XR:|r Couldn't set that waypoint (map data unavailable).")
-        return false
+    -- The game's own pin as well, where the client has one. Not with Shortest Path
+    -- installed: it takes a new pin as a journey of its own.
+    if HasWaypointAPI() and not _G.ShortestPathForever then
+        pcall(function()
+            C_Map.SetUserWaypoint({ uiMapID = uiMapID, position = CreateVector2D(x, y) })
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+                C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+            end
+        end)
     end
-    -- Same rule as the gathering route (see PathPlanner.lua): TomTom is
-    -- opt-in, so our own compass is the default. Only stand down for TomTom
-    -- once it's actually been handed the waypoint successfully - otherwise
-    -- (TomTom not installed, sync off, or the call itself fails) our arrow
-    -- covers it, same as it always has.
-    local tomtomActive = false
+    -- TomTom gets the spot too when its sync is on. Our own arrow shows either way.
     if XalsXRDB and XalsXRDB.tomtomSyncEnabled and TomTom and TomTom.AddWaypoint then
-        tomtomActive = pcall(function()
-            TomTom:AddWaypoint(uiMapID, x, y,
+        self:RemoveTomTom() -- only the newest of ours is ever left
+        pcall(function()
+            self.tomtomUID = TomTom:AddWaypoint(uiMapID, x, y,
                 {
                     title = label, persistent = false, minimap = true, world = true, silent = true, crazy = true,
                     -- Explicit, small overrides - without these, TomTom falls
@@ -214,17 +262,54 @@ function DungeonNav:SetWaypoint(uiMapID, x, y, label, silent)
     -- gathering route's Beacon, so the two can never fight over one shared
     -- frame again. Clears itself (and DungeonNav.activeTarget) on arrival.
     if addonTable.DungeonBeacon and addonTable.DungeonBeacon.Show then
-        if tomtomActive then
-            if addonTable.DungeonBeacon.Clear then addonTable.DungeonBeacon:Clear() end
-        else
-            addonTable.DungeonBeacon:Show(uiMapID, x, y, label)
-        end
+        addonTable.DungeonBeacon:Show(uiMapID, x, y, label)
     end
     if not silent then
         self.activeTarget = { uiMapID = uiMapID, x = x, y = y, label = label }
         print(string.format("|cff00ccffXal's XR:|r Waypoint set to |cff00ff00%s|r.", label or "the dungeon"))
     end
     return true
+end
+
+function DungeonNav:RemoveTomTom()
+    local uid = self.tomtomUID
+    self.tomtomUID = nil
+    if uid and TomTom and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, uid) end
+end
+
+-- the game's own map pin, the one a Ctrl-click on the map removes
+local function ClearPin()
+    if not (C_Map and C_Map.ClearUserWaypoint) then return end
+    pcall(C_Map.ClearUserWaypoint)
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+        pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, false)
+    end
+end
+
+-- is the map pin sitting on this spot?
+local function PinIsAt(target)
+    if not (target and C_Map.GetUserWaypoint) then return false end
+    local ok, there = pcall(function()
+        local pin = C_Map.GetUserWaypoint()
+        if not pin or pin.uiMapID ~= target.uiMapID then return false end
+        local x, y = pin.position:GetXY()
+        return math.abs(x - target.x) < 0.005 and math.abs(y - target.y) < 0.005
+    end)
+    return ok and there
+end
+
+-- Takes the whole waypoint away: our arrow, the map pin and TomTom's. A right-click on the
+-- arrow (cancel) removes whatever pin is on the map; arriving removes only a pin on the
+-- spot, so a pin you placed somewhere else stays.
+function DungeonNav:ClearWaypoint(target, cancel)
+    target = target or self.activeTarget
+    self.activeTarget, self.pendingPortalTarget = nil, nil
+    self:RemoveTomTom()
+    if cancel or PinIsAt(target) then ClearPin() end
+    -- the arrow may have been pointing at a Places spot
+    local places = addonTable.Places
+    if cancel and places and places.ClearTarget then places:ClearTarget() end
+    if addonTable.DungeonBeacon.Clear then addonTable.DungeonBeacon:Clear() end
 end
 
 local function Slug(name)
@@ -234,8 +319,8 @@ end
 -- Backs "/xxr dungeon [name]". No name lists the pool + availability; a name (loose,
 -- space-insensitive, partial ok) sets the waypoint.
 function DungeonNav:Command(arg)
-    if not HasWaypointAPI() then
-        print("|cffff9900Xal's XR:|r Dungeon navigation is retail-only (the waypoint API isn't on this client).")
+    if not self:Available() then
+        print("|cffff9900Xal's XR:|r Dungeon navigation isn't available on this client.")
         return
     end
     arg = (arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -252,7 +337,7 @@ function DungeonNav:Command(arg)
 
     if arg == "" then
         print("|cff00ccffXal's Xpedited Routes - Dungeon nav |cff888888(Xperimental)|r|cff00ccff:|r")
-        for _, d in ipairs(self.SEASON2) do
+        for _, d in ipairs(self:List()) do
             local ready = LocationFor(d, discovered) ~= nil
             print(string.format("  |cff00ff00/xxr dungeon %s|r - %s|r",
                 Slug(d.name), ready and "|cff00ff00ready|r" or "|cff888888not set - visit it, or use 'set'|r"))
@@ -262,29 +347,37 @@ function DungeonNav:Command(arg)
     end
 
     local want = arg:lower():gsub("%s", "")
-    for _, d in ipairs(self.SEASON2) do
+    -- a whole name first, so a short one can't be swallowed by a longer one
+    local matches = {}
+    for _, d in ipairs(self:List()) do
         local slug = Slug(d.name)
-        if slug == want or slug:find(want, 1, true) or d.name:lower():find(want, 1, true) then
-            if d.portal then
-                local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-                if here == self.THRESHOLD_MAP_ID then
-                    self.pendingPortalTarget = nil
-                    self:SetWaypoint(d.portal.uiMapID, d.portal.x, d.portal.y, d.name .. " Portal")
-                else
-                    self.pendingPortalTarget = d
-                    self:SetWaypoint(self.TIMEWAYS_HUB.uiMapID, self.TIMEWAYS_HUB.x, self.TIMEWAYS_HUB.y,
-                        "Timeways Portal (" .. d.name .. ")")
-                end
-                return
-            end
-            local loc = LocationFor(d, discovered)
-            if loc then
-                self:SetWaypoint(loc.uiMapID, loc.x, loc.y, d.name)
+        if slug == want then
+            table.insert(matches, 1, d)
+        elseif slug:find(want, 1, true) or d.name:lower():find(want, 1, true) then
+            matches[#matches + 1] = d
+        end
+    end
+    local d = matches[1]
+    if d then
+        if d.portal then
+            local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+            if here == self.THRESHOLD_MAP_ID then
+                self.pendingPortalTarget = nil
+                self:SetWaypoint(d.portal.uiMapID, d.portal.x, d.portal.y, d.name .. " Portal")
             else
-                print(string.format("|cffff9900Xal's XR:|r No entrance data for %s yet - visit it once in-game and it'll work from then on.", d.name))
+                self.pendingPortalTarget = d
+                self:SetWaypoint(self.TIMEWAYS_HUB.uiMapID, self.TIMEWAYS_HUB.x, self.TIMEWAYS_HUB.y,
+                    "Timeways Portal (" .. d.name .. ")")
             end
             return
         end
+        local loc = LocationFor(d, discovered)
+        if loc then
+            self:SetWaypoint(loc.uiMapID, loc.x, loc.y, d.name)
+        else
+            print(string.format("|cffff9900Xal's XR:|r No entrance data for %s yet - visit it once in-game and it'll work from then on.", d.name))
+        end
+        return
     end
     print("|cffff9900Xal's XR:|r Unknown dungeon. Type |cff00ff00/xxr dungeon|r for the list.")
 end
@@ -302,15 +395,8 @@ function DungeonNav:OnZoneChanged()
         self:SetWaypoint(d.portal.uiMapID, d.portal.x, d.portal.y, d.name .. " Portal")
         return
     end
-
-    -- Reassert whatever's still active, silently, on every zone change - a
-    -- dungeon trip normally crosses several zones just walking there, and
-    -- nothing about that should ever drop the waypoint. See the
-    -- activeTarget/HasFixedTarget comments above for the full story.
-    if self.activeTarget then
-        local t = self.activeTarget
-        self:SetWaypoint(t.uiMapID, t.x, t.y, t.label, true)
-    end
+    -- Nothing else is set again here. Our arrow stays up across zones by itself, and
+    -- putting the pin or TomTom's waypoint back would undo a cancel.
 end
 
 -- Records the player's current map + position as a dungeon's entrance (persisted in
@@ -330,7 +416,7 @@ function DungeonNav:CaptureHere(name)
     end
     local want = name:lower():gsub("%s", "")
     local canonical = name
-    for _, d in ipairs(self.SEASON2) do
+    for _, d in ipairs(self:List()) do
         local slug = Slug(d.name)
         if slug == want or slug:find(want, 1, true) or d.name:lower():find(want, 1, true) then
             canonical = d.name
