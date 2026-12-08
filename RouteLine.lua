@@ -2,7 +2,8 @@
 -- Xal's Xpedited Routes
 --
 -- The whole route as a line on the minimap and the world map: you, then every stop still
--- ahead, joined in order. It stops short of each stop so nothing covers a node.
+-- ahead, joined in order. It stops short of each stop so nothing covers a node. With
+-- Shortest Path Forever, the way to the next stop follows its walk.
 --
 -- FarmHud (the minimap blown up in the middle of the screen) moves other addons' minimap
 -- frames off to a stand-in and fades the map itself. So while FarmHud is up the lines go on
@@ -104,6 +105,18 @@ local function PlayerSpot()
     return px, py, mapID
 end
 
+-- What the line runs through after you: the walk's bends, then every stop still ahead.
+local function Ahead()
+    local points = {}
+    local beacon = addonTable.Beacon
+    for _, bend in ipairs(beacon.WalkBends and beacon:WalkBends(PathPlanner.pathMapID) or {}) do
+        points[#points + 1] = { x = bend.x, y = bend.y, bend = true }
+    end
+    local path = PathPlanner.currentPath
+    for i = PathPlanner.stopCursor, #path do points[#points + 1] = path[i] end
+    return points
+end
+
 -- Draws the route on `host`. Returns how many segments are showing.
 local function Draw(host)
     if XalsXRDB and XalsXRDB.showTrailLine == false then return 0 end
@@ -124,26 +137,28 @@ local function Draw(host)
     local square = GetMinimapShape and GetMinimapShape() == "SQUARE" and host == holder
     local gap = math.max(MIN_GAP, radius * 0.035)
 
-    local path = PathPlanner.currentPath
     local count = 0
     local ax, ay = 0, 0 -- you are the middle of the map
-    for i = PathPlanner.stopCursor, #path do
-        local stop = path[i]
+    local startGap = gap
+    for _, stop in ipairs(Ahead()) do
         local x = (stop.x - px) * size.w
         local y = (py - stop.y) * size.h
         if sinF then x, y = x * cosF + y * sinF, -x * sinF + y * cosF end
         local bx, by = x * scale, y * scale
         local dx, dy = bx - ax, by - ay
         local length = math.sqrt(dx * dx + dy * dy)
-        if length > gap * 2 then
-            local ux, uy = dx / length * gap, dy / length * gap
-            local x1, y1, x2, y2 = Clip(ax + ux, ay + uy, bx - ux, by - uy, radius, square)
+        -- room is left around you and the stops, none at a bend
+        local endGap = stop.bend and 0 or gap
+        if length > startGap + endGap then
+            local ux, uy = dx / length, dy / length
+            local x1, y1, x2, y2 = Clip(ax + ux * startGap, ay + uy * startGap,
+                bx - ux * endGap, by - uy * endGap, radius, square)
             if x1 and count < MAX_SEGMENTS then
                 count = count + 1
                 Segment(host, count, x1, y1, x2, y2)
             end
         end
-        ax, ay = bx, by
+        ax, ay, startGap = bx, by, endGap
     end
     return count
 end
@@ -166,20 +181,22 @@ local function DrawWorld()
     local px, py, mapID = PlayerSpot()
     if px and mapID == PathPlanner.pathMapID then ax, ay = px * w, -py * h end
 
-    local path = PathPlanner.currentPath
     local count = 0
-    for i = PathPlanner.stopCursor, #path do
-        local bx, by = path[i].x * w, -path[i].y * h
+    local startGap = gap
+    for _, stop in ipairs(Ahead()) do
+        local bx, by = stop.x * w, -stop.y * h
+        local endGap = stop.bend and 0 or gap
         if ax then
             local dx, dy = bx - ax, by - ay
             local length = math.sqrt(dx * dx + dy * dy)
-            if length > gap * 2 and count < MAX_SEGMENTS then
-                local ux, uy = dx / length * gap, dy / length * gap
+            if length > startGap + endGap and count < MAX_SEGMENTS then
+                local ux, uy = dx / length, dy / length
                 count = count + 1
-                Segment(worldHolder, count, ax + ux, ay + uy, bx - ux, by - uy, "TOPLEFT", thickness)
+                Segment(worldHolder, count, ax + ux * startGap, ay + uy * startGap,
+                    bx - ux * endGap, by - uy * endGap, "TOPLEFT", thickness)
             end
         end
-        ax, ay = bx, by
+        ax, ay, startGap = bx, by, endGap
     end
     return count
 end
