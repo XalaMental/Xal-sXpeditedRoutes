@@ -1,33 +1,29 @@
 -- ShortestRoute.lua
 -- Xal's Xpedited Routes
 --
--- Optional: with the Shortest Path Forever addon installed, hands it the whole gathering
--- route through its public API (ShortestPathForever.API.NavigateRoute), so it draws the
--- walking path from stop to stop, round hills and walls. It takes up to 64 stops at once;
--- as you move along, the next ones are sent.
+-- Optional: with the Shortest Path Forever addon installed, asks its public API only to
+-- work out the walk (ShortestPathForever.API.WalkPath). No journey is started there: our
+-- own arrow points along the walk, and our own route line draws it.
 --
--- It is asked for the line only (no stop pins), so nothing sits on top of a node. If you
--- send it somewhere else yourself (a map pin, a Places button), the gathering route leaves
--- it alone until you start a new route.
+-- A walk is worked out on the map you are standing on. Until the destination is on it, or
+-- while no answer has come, the arrow points straight there.
 --
 -- Setting: XalsXRDB.spfRoute (on unless false).
 local addonName, addonTable = ...
 local ShortestRoute = addonTable.ShortestRoute
-local PathPlanner = addonTable.PathPlanner
 
-local OWNER = "XalsXpeditedRoutes-Gathering"
-local MAX_STOPS = 64
-local INTERVAL = 1
-local NAMES = { mine = "Ore", herb = "Herb", lumber = "Lumber", mixed = "Node" }
+local PLAN_WAIT = 5     -- seconds between asks
+local PLAN_GIVE_UP = 20 -- seconds before an unanswered ask is dropped
+local OFF_WALK = 25     -- yards from the walk before a new one is asked for
+local REACHED = 8       -- yards from a bend before the arrow takes the next
 
-local sentPath, sentCursor, sentCount = nil, nil, nil -- what Shortest Path was last given
-local leftAlone = nil -- the route it was taken away from
-local warned = nil
+-- journeys an earlier version of this addon started in Shortest Path
+local OLD_OWNERS = { "XalsXpeditedRoutes-Gathering", "XalsXpeditedRoutes" }
 
 local function API()
     local spf = _G.ShortestPathForever
     local api = type(spf) == "table" and spf.API
-    if type(api) == "table" and type(api.NavigateRoute) == "function" then return api end
+    if type(api) == "table" and type(api.WalkPath) == "function" then return api end
     return nil
 end
 
@@ -39,68 +35,153 @@ function ShortestRoute:IsEnabled()
     return not (XalsXRDB and XalsXRDB.spfRoute == false)
 end
 
-local function Drop()
-    local api = API()
-    if api and sentPath and api.Cancel then pcall(api.Cancel, OWNER) end
-    sentPath, sentCursor, sentCount = nil, nil, nil
-end
-
 function ShortestRoute:SetEnabled(on)
     if not XalsXRDB then return end
     XalsXRDB.spfRoute = (not on) and false or nil
-    leftAlone, warned = nil, nil
-    if not on then Drop() end
 end
 
-local function Send(api, path)
-    local stops = {}
-    local total = #path
-    for i = PathPlanner.stopCursor, math.min(total, PathPlanner.stopCursor + MAX_STOPS - 1) do
-        local stop = path[i]
-        stops[#stops + 1] = {
-            map = PathPlanner.pathMapID, x = stop.x, y = stop.y,
-            title = string.format("%s %d/%d", NAMES[stop.type] or "Node", i, total),
-        }
-    end
-    if #stops == 0 then return end
-    local ok, started = pcall(api.NavigateRoute, OWNER, stops,
-        { policy = "walking", stopMarkers = false, fadeLaterLegs = false })
-    if ok and started == true then
-        sentPath, sentCursor, sentCount = path, PathPlanner.stopCursor, total
-        warned = nil
-    elseif warned ~= path and not InCombatLockdown() then
-        warned = path
-        print("|cff00ccffXal's XR:|r Shortest Path Forever didn't take the route yet. Check that its journey option is on.")
-    end
+-- continent, yards north, yards west for a spot on a map
+local function WorldOf(map, x, y)
+    local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+    if not (ok and continent and world) then return nil end
+    local north, west = world:GetXY()
+    return continent, north, west
 end
 
-local function Tick()
-    local api = API()
-    if not api then return end
-    if not (ShortestRoute:IsEnabled() and PathPlanner:InProgress()) then
-        if sentPath then Drop() end
-        leftAlone = nil
-        return
-    end
-    local path = PathPlanner.currentPath
-    if PathPlanner.paused or InCombatLockdown() or leftAlone == path then return end
+-- the same spot as fractions of another map
+local function OnMap(point, map)
+    local ok, shown, position = pcall(C_Map.GetMapPosFromWorldPos, point.continent,
+        CreateVector2D(point.north, point.west), map)
+    if ok and shown == map and position then return position:GetXY() end
+end
 
-    -- Did something else take Shortest Path over since our last send?
-    if sentPath == path and api.CurrentStop and api.CurrentStop(OWNER) == nil then
-        local reason = api.Ended and api.Ended(OWNER)
-        if reason == "replaced" or reason == "cancelled" or reason == "cleared" then
-            leftAlone, sentPath = path, nil
-            return
+local function Yards(north, west, point)
+    return math.sqrt((point.north - north) ^ 2 + (point.west - west) ^ 2)
+end
+
+--------------------------------------------------------------------------------
+-- One walk being followed
+--------------------------------------------------------------------------------
+local Follower = {}
+Follower.__index = Follower
+
+-- owner keeps each arrow's asks apart in Shortest Path
+function ShortestRoute:Follower(owner)
+    return setmetatable({ owner = owner, asked = 0 }, Follower)
+end
+
+function Follower:Clear()
+    if self.cancel then pcall(self.cancel) end
+    self.asked = self.asked + 1 -- an answer still on its way is ignored
+    self.key, self.goal, self.walk, self.cancel = nil, nil, nil, nil
+    self.nextPoint, self.planning, self.planned = 1, false, 0
+end
+
+function Follower:Take(path)
+    local points = {}
+    for _, waypoint in ipairs(path.waypoints or {}) do
+        local continent, north, west = WorldOf(waypoint.map, waypoint.x, waypoint.y)
+        if continent then
+            points[#points + 1] = { continent = continent, north = north, west = west }
         end
-        sentPath = nil -- it finished the stops it had: send the next ones
+    end
+    points[#points + 1] = { continent = self.goal.continent, north = self.goal.north, west = self.goal.west }
+    -- the yards still to walk once each point is reached
+    points[#points].after = 0
+    for i = #points - 1, 1, -1 do
+        points[i].after = points[i + 1].after + Yards(points[i].north, points[i].west, points[i + 1])
+    end
+    self.walk, self.nextPoint = points, 1
+end
+
+function Follower:Plan()
+    local api = API()
+    local map = C_Map.GetBestMapForUnit("player")
+    if not (api and map) then return end
+    self.planned = GetTime()
+    local x, y = OnMap(self.goal, map)
+    if not x or x < 0 or x > 1 or y < 0 or y > 1 then return end
+    self.asked = self.asked + 1
+    local asked = self.asked
+    self.planning = true
+    local ok, cancel = pcall(api.WalkPath, self.owner, "player", { map = map, x = x, y = y }, function(path)
+        if asked ~= self.asked then return end
+        self.planning = false
+        if path then self:Take(path) end
+    end)
+    if ok and cancel then
+        self.cancel = cancel
+    else
+        self.planning = false -- refused (in combat, no data): asked again later
+    end
+end
+
+-- Call while pointing at a spot (x, y from 0 to 1 on mapID). Returns yards north and west
+-- to the next bend and the yards still to walk past it, or nil when there is no walk.
+function Follower:Step(mapID, x, y)
+    if not (ShortestRoute:IsEnabled() and API()) then
+        if self.key then self:Clear() end
+        return nil
+    end
+    local key = mapID .. ":" .. x .. ":" .. y
+    if key ~= self.key then
+        self:Clear()
+        self.key = key
+        local continent, north, west = WorldOf(mapID, x, y)
+        if continent then self.goal = { continent = continent, north = north, west = west } end
+    end
+    if not self.goal then return nil end
+
+    local north, west, _, continent = UnitPosition("player")
+    if not north or continent ~= self.goal.continent then return nil end
+
+    -- asking again drops the walk being worked out, so one in progress is left to finish
+    local waited = GetTime() - self.planned >= (self.planning and PLAN_GIVE_UP or PLAN_WAIT)
+    local walk = self.walk
+    if not walk then
+        if waited then self:Plan() end
+        return nil
     end
 
-    if sentPath ~= path or sentCursor ~= PathPlanner.stopCursor or sentCount ~= #path then
-        Send(api, path)
+    local nearest, ahead = Yards(north, west, walk[1]), 1
+    for i = 2, #walk do
+        local a, b = walk[i - 1], walk[i]
+        local dn, dw = b.north - a.north, b.west - a.west
+        local length = dn * dn + dw * dw
+        local t = length > 0 and math.max(0, math.min(1, ((north - a.north) * dn + (west - a.west) * dw) / length)) or 0
+        local off = math.sqrt((a.north + t * dn - north) ^ 2 + (a.west + t * dw - west) ^ 2)
+        if off <= nearest then
+            nearest, ahead = off, i
+        end
     end
+    while ahead < #walk and Yards(north, west, walk[ahead]) < REACHED do
+        ahead = ahead + 1
+    end
+    self.nextPoint = ahead
+    if nearest > OFF_WALK and waited then self:Plan() end
+    local bend = walk[ahead]
+    return bend.north - north, bend.west - west, bend.after
+end
+
+-- the bends still ahead, short of the destination, as fractions of mapID (for the route line)
+function Follower:Bends(mapID)
+    local bends = {}
+    local walk = self.walk
+    if not walk then return bends end
+    for i = self.nextPoint, #walk - 1 do
+        local x, y = OnMap(walk[i], mapID)
+        if x then bends[#bends + 1] = { x = x, y = y } end
+    end
+    return bends
 end
 
 function ShortestRoute:Init()
-    if self.ticker then return end
-    self.ticker = C_Timer.NewTicker(INTERVAL, Tick)
+    if self.cleared then return end
+    self.cleared = true
+    C_Timer.After(5, function()
+        local spf = _G.ShortestPathForever
+        local api = type(spf) == "table" and spf.API
+        if type(api) ~= "table" or not api.Cancel then return end
+        for _, owner in ipairs(OLD_OWNERS) do pcall(api.Cancel, owner) end
+    end)
 end
