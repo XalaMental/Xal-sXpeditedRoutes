@@ -319,20 +319,12 @@ function PathPlanner:PlotCourse(typeFilter)
 
     -- If TomTom is installed AND you've opted into this in Settings ->
     -- Integrations, point its crazy arrow at our current stop - kept in sync as
-    -- the route advances (see TomTomBridge.lua). Off by default. Checked BEFORE
-    -- showing our own compass, since if TomTom is handling it, showing our own
-    -- arrow too would just be a second arrow pointing at the same thing.
+    -- the route advances (see TomTomBridge.lua). Our own compass shows either way.
     if XalsXRDB and XalsXRDB.tomtomSyncEnabled and addonTable.TomTomBridge.SyncCurrentStop then
         addonTable.TomTomBridge:SyncCurrentStop(self:CurrentStop(), self.pathMapID)
     end
 
-    if addonTable.Beacon.Show then
-        if not (addonTable.TomTomBridge.IsActive and addonTable.TomTomBridge:IsActive()) then
-            addonTable.Beacon:Show()
-        else
-            addonTable.Beacon:Hide()
-        end
-    end
+    if addonTable.Beacon.Show then addonTable.Beacon:Show() end
 end
 
 -- Live route (from the live node scan, see LiveScan.lua)
@@ -414,13 +406,7 @@ function PathPlanner:AddLiveNodes(mapID, liveNodes)
     if XalsXRDB and XalsXRDB.tomtomSyncEnabled and addonTable.TomTomBridge.SyncCurrentStop then
         addonTable.TomTomBridge:SyncCurrentStop(self:CurrentStop(), self.pathMapID)
     end
-    if addonTable.Beacon.Show then
-        if not (addonTable.TomTomBridge.IsActive and addonTable.TomTomBridge:IsActive()) then
-            addonTable.Beacon:Show()
-        else
-            addonTable.Beacon:Hide()
-        end
-    end
+    if addonTable.Beacon.Show then addonTable.Beacon:Show() end
     return true
 end
 
