@@ -416,6 +416,17 @@ local function HighlightPage()
     local highlight = addonTable.NodeHighlight
     local looks = {}
     for i, key in ipairs(highlight.STYLES) do looks[i] = { key, highlight.STYLE_LABELS[key] } end
+    local kinds = {}
+    for i, key in ipairs(highlight.KINDS) do kinds[i] = { key, highlight.KIND_LABELS[key] } end
+    local previews = {} -- the look pictures, recoloured to the kind being edited
+    local editing = "herb" -- which kind the Look and Colour pickers below are changing
+
+    local function Swatch(picture, r, g, b)
+        local fill = picture:CreateTexture(nil, "ARTWORK")
+        fill:SetPoint("TOPLEFT", picture, "TOPLEFT", 6, -4)
+        fill:SetPoint("BOTTOMRIGHT", picture, "BOTTOMRIGHT", -6, 4)
+        fill:SetColorTexture(r, g, b, 0.9)
+    end
 
     return {
         { "Highlight", {
@@ -423,17 +434,45 @@ local function HighlightPage()
                 "Only what this character can gather. Game settings are put back when you turn it off.",
                 function() return DB().nodeHighlightEnabled and true or false end,
                 function(on) highlight:SetEnabled(on) end),
-            Switch("Highlight quest objects", "Objects tied to one of your active quests.",
+            Switch("Highlight skinning", "Skinnable animals, if this character has Skinning.",
+                OnByDefault("nodeHighlightHide")),
+            Switch("Highlight corpses with loot", "Dead animals with loot on them. Blue until they can be skinned, then the skinning colour.",
+                OnByDefault("nodeHighlightCorpse")),            Switch("Highlight quest objects", "Objects tied to one of your active quests.",
                 OnByDefault("nodeHighlightQuest")),
             Switch("Highlight chests and containers", "Chests, crates and barrels.",
                 OnByDefault("nodeHighlightChest")),
+            Switch("Fade nameplates on corpses", "Hides the nameplate over a dead creature so only the glow shows. Works with Platynator and the default nameplates.",
+                OnByDefault("nodeHighlightFadeDead", function() highlight:SyncCorpseFade() end)),
         } },
         { "Look", {
-            Note("Herbs glow green, ore orange, everything else violet-blue."),
+            Note("Pick the kind of node, then the look it gets. Quest objects use the chest settings."),
+            Pick({ cols = 4, height = 22, options = kinds, all = true,
+                get = function() return editing end,
+                set = function(key) editing = key end,
+                draw = function(picture, key)
+                    local c = highlight:ColorFor(key)
+                    Swatch(picture, c[1], c[2], c[3])
+                end }),
             Pick({ cols = 3, height = 118, options = looks,
-                get = function() return DB().nodeHighlightStyle or "fire" end,
-                set = function(key) DB().nodeHighlightStyle = key end,
-                draw = function(picture, key) highlight:Preview(picture, key, 54, 22) end }),
+                get = function()
+                    for _, picture in ipairs(previews) do highlight:Recolor(picture, editing) end
+                    return highlight:GetStyle(editing)
+                end,
+                set = function(key) highlight:SetStyle(editing, key) end,
+                draw = function(picture, key)
+                    previews[#previews + 1] = highlight:Preview(picture, key, 54, 22, editing)
+                end }),
+        } },
+        { "Strength and size", {
+            Slide("Intensity", 10, 100, 5, "%",
+                "How bright the glow is. Lower it if it is too much.",
+                Percent("nodeHighlightIntensity")),
+            Slide("Size", 50, 150, 5, "%",
+                "How big the glow is around the node.",
+                Percent("nodeHighlightScale")),
+            Slide("Glow lasts", 0, 30, 1, " s",
+                "How long it stays on a node before fading. 0 keeps it while the node is picked.",
+                Number("nodeHighlightStaySeconds", 0)),
         } },
         { "Range", {
             Slide("Highlight range", highlight.MIN_RANGE, highlight.MAX_RANGE, 1, " yd",
@@ -446,7 +485,6 @@ local function HighlightPage()
         } },
     }
 end
-
 -- saved nodes: ore veins, herbs, and how many zones hold any
 local function CountNodes()
     local ore, herbs, zones = 0, 0, 0
@@ -527,21 +565,29 @@ local function IntegrationsPage()
         WalkingRoute("Draw the walking route",
             "Our arrow and route line go round hills and walls, using its walk. Needs that free addon."),
     }
-    return {
-        { "Xal's Bearings", { Note("Our own walking routes go here once Bearings is built.") } },
-        { "Shortest Path Forever", router },
-        { "TomTom", {
-            Switch("Sync TomTom's arrow to your route", "Does nothing if TomTom isn't installed.",
-                OffByDefault("tomtomSyncEnabled", function(on)
-                    local bridge = addonTable.TomTomBridge
-                    if on then
-                        if bridge.ShowIntegrationTip then bridge:ShowIntegrationTip() end
-                    elseif bridge.ClearWaypoints then
-                        bridge:ClearWaypoints()
-                    end
-                end)),
-        } },
-    }
+    local sections = {}
+    local spots = addonTable.BadSpots
+    if spots and spots.supported then
+        sections[#sections + 1] = { "Bad spots", {
+            Switch("Share what you find",
+                "Ground you can't walk on is saved and routes go around it. Turn this on to quietly pass those spots to other players too, so everyone's routes get better.",
+                function() return spots:IsSharing() end,
+                function(on) spots:SetSharing(on) end),
+        } }
+    end
+    sections[#sections + 1] = { "Shortest Path Forever", router }
+    sections[#sections + 1] = { "TomTom", {
+        Switch("Sync TomTom's arrow to your route", "Does nothing if TomTom isn't installed.",
+            OffByDefault("tomtomSyncEnabled", function(on)
+                local bridge = addonTable.TomTomBridge
+                if on then
+                    if bridge.ShowIntegrationTip then bridge:ShowIntegrationTip() end
+                elseif bridge.ClearWaypoints then
+                    bridge:ClearWaypoints()
+                end
+            end)),
+    } }
+    return sections
 end
 
 local PAGES = {
@@ -746,6 +792,9 @@ function BUILD.pick(page, item)
             tile:SetScript("OnClick", function()
                 item.set(option[1])
                 Mark()
+                if item.all then -- other controls on the page follow this pick
+                    for _, refresh in ipairs(page.refreshers) do refresh() end
+                end
             end)
         end
         tiles[i] = tile
