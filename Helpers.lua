@@ -52,6 +52,10 @@ Helpers.MINING_SKILL_LINE = 186
 Helpers.HERBALISM_SKILL_LINE = 182
 Helpers.MINING_NAMES = { "mining" }
 Helpers.HERBALISM_NAMES = { "herbalism", "herb" }
+-- Skinning's skill line (393 in the classic-era skill list) - the name is the real check
+-- if that number is ever off.
+Helpers.SKINNING_SKILL_LINE = 393
+Helpers.SKINNING_NAMES = { "skinning" }
 
 -- Lumberjacking is NOT a real profession skill line - it's an ability granted
 -- through Midnight's Player Housing content (a Lumberjack Axe / "Find Lumber"
