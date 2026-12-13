@@ -276,6 +276,7 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
             if addonTable.QuickButton.Init then addonTable.QuickButton:Init() end
             if addonTable.RouteLine and addonTable.RouteLine.Init then addonTable.RouteLine:Init() end
             if addonTable.ShortestRoute and addonTable.ShortestRoute.Init then addonTable.ShortestRoute:Init() end
+            if addonTable.BadSpots and addonTable.BadSpots.Init then addonTable.BadSpots:Init() end
             if addonTable.RunTracker.Init then addonTable.RunTracker:Init() end
             if addonTable.MinimapButton and addonTable.MinimapButton.Register then addonTable.MinimapButton:Register() end
             if addonTable.WhatsNew and addonTable.WhatsNew.CheckAndShow then addonTable.WhatsNew:CheckAndShow() end
