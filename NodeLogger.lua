@@ -105,6 +105,7 @@ local NON_MAP_KEYS = {
     dungeonButtonPosition = true,
     nodeHighlightEnabled = true, nodeHighlightRange = true, nodeHighlightSaved = true, nodeHighlightStyle = true,
     nodeHighlightQuest = true, nodeHighlightChest = true, nodeHighlightContainers = true,
+    nodeHighlightLooks = true, nodeHighlightColors = true, badSpots = true,
     foreverDataImported = true, shareEnabled = true,
     liveScanEnabled = true, liveScanTimer = true, liveScanTimerSeconds = true, liveScanDistance = true,
     liveScanDistanceYards = true, liveScanDim = true, liveScanArrow = true, liveArrowPosition = true, liveScanRare = true, liveScanRoute = true, liveScanAfterEvents = true, skin = true, routeEffect = true, spfRoute = true, buttonStyle = true,
