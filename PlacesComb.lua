@@ -494,7 +494,7 @@ local function Entries()
         for _, v in ipairs(Places.VENDORS) do
             local art = VENDOR_ART[v.key]
             list[#list + 1] = { icon = art[1], first = art[2], second = art[3],
-                dist = Distance(v.kinds or ("vendor_" .. v.key)), click = function()
+                dist = Distance(v.kinds or ("vendor_" .. v.key), v.key == "ammo" and Places:MyAmmo() or nil), click = function()
                     Places:GoToCategory("vendor", v)
                 end }
         end
