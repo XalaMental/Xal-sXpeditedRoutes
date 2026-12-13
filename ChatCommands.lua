@@ -50,6 +50,7 @@ local EXCLUDED_KEYS = {
     dungeonButtonPosition = true,
     nodeHighlightEnabled = true, nodeHighlightRange = true, nodeHighlightSaved = true, nodeHighlightStyle = true,
     nodeHighlightQuest = true, nodeHighlightChest = true, nodeHighlightContainers = true,
+    nodeHighlightLooks = true, nodeHighlightColors = true, badSpots = true,
     foreverDataImported = true, shareEnabled = true,
     liveScanEnabled = true, liveScanTimer = true, liveScanTimerSeconds = true, liveScanDistance = true,
     liveScanDistanceYards = true, liveScanDim = true, liveScanArrow = true, liveArrowPosition = true, liveScanRare = true, liveScanRoute = true, liveScanAfterEvents = true, skin = true, routeEffect = true, spfRoute = true, buttonStyle = true,
@@ -167,6 +168,10 @@ SlashCmdList["XALMORASXR"] = function(msg)
         else
             LiveScan:Start("chat")
         end
+    elseif command == "glowdebug" then
+        -- What the node highlight sees on the target the game has picked (skinning checks).
+        local highlight = addonTable.NodeHighlight
+        if highlight and highlight.Diagnose then highlight:Diagnose() end
     elseif command == "share" then
         if addonTable.Sync then addonTable.Sync:PrintStatus() end
     elseif command == "maplayer" then
