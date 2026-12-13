@@ -28,11 +28,33 @@ local GLOW_SIZE = 150
 
 -- Glow color per node type.
 local COLORS = {
-    herb = { 0.35, 1.0, 0.45 },
-    ore = { 1.0, 0.7, 0.25 },
-    quest = { 0.55, 0.5, 1.0 },
-    chest = { 0.55, 0.5, 1.0 },
+    herb = { 0.2, 1.0, 0.3 },
+    ore = { 1.0, 0.55, 0.1 },
+    hide = { 1.0, 0.15, 0.15 },
+    corpse = { 0.2, 0.45, 1.0 },
+    quest = { 0.7, 0.3, 1.0 },
+    chest = { 0.7, 0.3, 1.0 },
 }
+
+-- What the settings page can change per kind of node. Quest objects follow the chest settings.
+NodeHighlight.KINDS = { "herb", "ore", "hide", "corpse", "chest" }
+NodeHighlight.KIND_LABELS = { herb = "Herbalism", ore = "Mining", hide = "Skinning", corpse = "Loot / Corpses", chest = "Chests" }
+-- The colors a player can pick; "normal" is each kind's own color.
+NodeHighlight.PALETTE = {
+    { "normal", "Normal" },
+    { "red", "Red", { 1.0, 0.3, 0.3 } },
+    { "orange", "Orange", { 1.0, 0.6, 0.2 } },
+    { "yellow", "Yellow", { 1.0, 0.9, 0.3 } },
+    { "green", "Green", { 0.35, 1.0, 0.45 } },
+    { "cyan", "Cyan", { 0.3, 0.9, 1.0 } },
+    { "blue", "Blue", { 0.4, 0.55, 1.0 } },
+    { "purple", "Purple", { 0.75, 0.45, 1.0 } },
+    { "pink", "Pink", { 1.0, 0.5, 0.85 } },
+    { "white", "White", { 1.0, 1.0, 1.0 } },
+}
+local function KindOf(kind)
+    return kind == "quest" and "chest" or kind
+end
 
 -- Forever is the only client this runs on (WOW_PROJECT_CAMELOT is nil
 -- everywhere else, so this is false on Retail and Classic).
@@ -44,16 +66,76 @@ end
 
 -- The looks the settings page offers.
 NodeHighlight.STYLES = { "fire", "beam", "pulse", "sparkle", "spotlight", "rune", "storm", "reticle", "halo",
-    "wisps", "shards", "aurora" }
+    "wisps", "shards", "aurora", "loot", "skinning", "mining", "herbalism", "chests" }
 NodeHighlight.STYLE_LABELS = {
     fire = "Fire", beam = "Beam", pulse = "Pulse",
     sparkle = "Sparkle", spotlight = "Spotlight", rune = "Rune Circle", storm = "Storm Cloud",
     reticle = "Target Lock", halo = "Halo and Rays",
-    wisps = "Wisps", shards = "Crystal shards", aurora = "Aurora",
+    wisps = "Wisps", shards = "Crystal shards", aurora = "Aurora", loot = "Loot", skinning = "Skinning", mining = "Mining", herbalism = "Herbalism", chests = "Chests",
 }
 
 local function Secret(value)
     return issecretvalue ~= nil and issecretvalue(value) == true
+end
+
+-- The look, color, strength, size and how long the glow stays, as the player set them.
+function NodeHighlight:GetStyle(kind)
+    local per = XalsXRDB and XalsXRDB.nodeHighlightLooks
+    local k = KindOf(kind)
+    -- Corpses default to Loot and skinning to Skinning until a look is picked for them.
+    return (per and per[k]) or (k == "corpse" and "loot") or (k == "hide" and "skinning") or (k == "ore" and "mining") or (k == "herb" and "herbalism") or (k == "chest" and "chests") or (XalsXRDB and XalsXRDB.nodeHighlightStyle) or "fire"
+end
+
+function NodeHighlight:SetStyle(kind, style)
+    XalsXRDB.nodeHighlightLooks = XalsXRDB.nodeHighlightLooks or {}
+    XalsXRDB.nodeHighlightLooks[KindOf(kind)] = style
+end
+
+function NodeHighlight:GetColorKey(kind)
+    -- The settings page has no colour picker, so a colour saved by an older version
+    -- (skinning stuck on white) is ignored: each kind keeps its own colour.
+    return "normal"
+end
+
+function NodeHighlight:SetColorKey(kind, key)
+    XalsXRDB.nodeHighlightColors = XalsXRDB.nodeHighlightColors or {}
+    XalsXRDB.nodeHighlightColors[KindOf(kind)] = key
+end
+
+function NodeHighlight:ColorFor(kind)
+    local key = self:GetColorKey(kind)
+    for _, entry in ipairs(self.PALETTE) do
+        if entry[1] == key and entry[3] then return entry[3] end
+    end
+    return COLORS[kind] or COLORS.chest
+end
+
+-- The flame art comes in green, orange and violet-blue. A picked colour uses the nearest one;
+-- otherwise each kind keeps its own.
+function NodeHighlight:ArtSuffix(kind)
+    local key = self:GetColorKey(kind)
+    if key == "normal" then
+        local k = KindOf(kind)
+        if k == "herb" then return "_green" end
+        if k == "chest" or k == "corpse" then return "_blue" end
+        return ""
+    end
+    if key == "green" then return "_green" end
+    if key == "cyan" or key == "blue" or key == "purple" or key == "pink" then return "_blue" end
+    return ""
+end
+
+function NodeHighlight:GetIntensity()
+    return math.max(0.1, math.min(1, (XalsXRDB and XalsXRDB.nodeHighlightIntensity) or 1))
+end
+
+function NodeHighlight:GetScale()
+    return math.max(0.5, math.min(1.5, (XalsXRDB and XalsXRDB.nodeHighlightScale) or 1))
+end
+
+-- Seconds the glow stays before it fades; 0 keeps it for as long as the node is picked.
+function NodeHighlight:GetStay()
+    return math.max(0, (XalsXRDB and XalsXRDB.nodeHighlightStaySeconds) or 0)
 end
 
 --------------------------------------------------------------------------------
@@ -149,7 +231,7 @@ local cursorLookup = {} -- file ID -> { kind, unable }
 
 local function BuildCursorLookup()
     if not GetFileIDFromPath then return end
-    local cursors = { Mine = "ore", GatherHerbs = "herb" }
+    local cursors = { Mine = "ore", GatherHerbs = "herb", Skin = "hide" }
     for name, kind in pairs(cursors) do
         for _, prefix in ipairs({ "", "Unable" }) do
             local path = "Interface\\Cursor\\" .. prefix .. name
@@ -200,7 +282,100 @@ local function IsGameObject(unit)
     return ok and isObject == true
 end
 
--- Returns "herb", "ore", "quest" or "chest" (and whether the game says it
+-- A dead animal that is empty of loot and can be skinned (or mined or gathered from): the
+-- game says so in the unit's tooltip, in its own words.
+local function SkinnableCorpse(unit)
+    local okDead, dead = pcall(UnitIsDead, unit)
+    if not okDead or Secret(dead) or dead ~= true then return false end
+    -- loot left on it does not matter (full bags leave it there); the tooltip says if it can be skinned
+    local lines
+
+    if C_TooltipInfo and C_TooltipInfo.GetUnit then
+        local okTip, data = pcall(C_TooltipInfo.GetUnit, unit)
+        if okTip and type(data) == "table" and not Secret(data) then lines = data.lines end
+    end
+    if type(lines) ~= "table" then return false end
+    local wanted = { UNIT_SKINNABLE_LEATHER, UNIT_SKINNABLE_ROCK, UNIT_SKINNABLE_HERB }
+    for _, line in ipairs(lines) do
+        local text = type(line) == "table" and line.leftText
+        if type(text) == "string" and not Secret(text) then
+            for _, phrase in ipairs(wanted) do
+                if phrase and text:find(phrase, 1, true) then return true end
+            end
+        end
+    end
+    return false
+end
+
+-- A dead creature with loot still on it (it turns red instead once it can be skinned).
+local function LootableCorpse(unit)
+    local okDead, dead = pcall(UnitIsDead, unit)
+    if not okDead or Secret(dead) or dead ~= true then return false end
+    local okGuid, guid = pcall(UnitGUID, unit)
+    if not (CanLootUnit and okGuid and not Secret(guid) and guid) then return false end
+    local okLoot, hasLoot = pcall(CanLootUnit, guid)
+    return okLoot and not Secret(hasLoot) and hasLoot == true
+end
+
+-- The game's own "is this related to a quest" answer misses many quest pickups (they have a
+-- generic cursor), so two more signs are read: the object's tooltip carries a quest-objective
+-- line, or its name is the item an unfinished quest objective asks for ("Khaz Modan Timber").
+local questObjectives, questBuiltAt = {}, -100
+
+local function CleanObjective(text)
+    text = text:lower():gsub("\194\160", " "):gsub("%d+%s*/%s*%d+", "")
+    return (text:gsub("^[%s:%-]+", ""):gsub("[%s:%-]+$", ""))
+end
+
+local function RebuildObjectives()
+    local now = GetTime()
+    if now - questBuiltAt < 2 then return end
+    questBuiltAt = now
+    for i = #questObjectives, 1, -1 do questObjectives[i] = nil end
+    if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetQuestIDForLogIndex
+        and C_QuestLog.GetQuestObjectives) then return end
+    local okN, count = pcall(C_QuestLog.GetNumQuestLogEntries)
+    if not okN or type(count) ~= "number" then return end
+    for index = 1, count do
+        local okId, questID = pcall(C_QuestLog.GetQuestIDForLogIndex, index)
+        if okId and type(questID) == "number" and questID > 0 then
+            local okO, objectives = pcall(C_QuestLog.GetQuestObjectives, questID)
+            if okO and type(objectives) == "table" then
+                for _, objective in ipairs(objectives) do
+                    local text = objective.text
+                    local kind = objective.type
+                    if not objective.finished and type(text) == "string" and not Secret(text)
+                        and (kind == nil or kind == "item" or kind == "object") then
+                        text = CleanObjective(text)
+                        if #text >= 4 then questObjectives[#questObjectives + 1] = text end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function IsQuestObject(unit)
+    if C_TooltipInfo and C_TooltipInfo.GetUnit and Enum and Enum.TooltipDataLineType
+        and Enum.TooltipDataLineType.QuestObjective then
+        local okTip, data = pcall(C_TooltipInfo.GetUnit, unit)
+        if okTip and type(data) == "table" and not Secret(data) and type(data.lines) == "table" then
+            for _, line in ipairs(data.lines) do
+                if type(line) == "table" and line.type == Enum.TooltipDataLineType.QuestObjective then return true end
+            end
+        end
+    end
+    local okName, name = pcall(UnitName, unit)
+    if not okName or Secret(name) or type(name) ~= "string" or #name < 4 then return false end
+    RebuildObjectives()
+    name = CleanObjective(name)
+    for _, text in ipairs(questObjectives) do
+        if text:find(name, 1, true) or (#text >= 5 and name:find(text, 1, true)) then return true end
+    end
+    return false
+end
+
+-- Returns "herb", "ore", "hide", "corpse", "quest" or "chest" (and whether the game says it
 -- can't be used right now) for the unit, or nil for anything else.
 local function Classify(unit)
     if not probe then
@@ -228,12 +403,18 @@ local function Classify(unit)
                 local unable = lower:find("unable", 1, true) ~= nil
                 if lower:find("gatherherb", 1, true) then return "herb", unable end
                 if lower:find("mine", 1, true) then return "ore", unable end
+                if lower:find("skin", 1, true) and not IsGameObject(unit) then return "hide", unable end
             end
         end
     end
 
+    -- A corpse that can be skinned has no cursor of its own to go by in every case.
+    if not IsGameObject(unit) then
+        if LootableCorpse(unit) then return "corpse", false end -- loot first, then it can be skinned
+        if SkinnableCorpse(unit) then return "hide", false end
+        return nil
+    end
     -- Quest objects and chests are game objects only (not NPCs).
-    if not IsGameObject(unit) then return nil end
 
     local unable = false
     for _, text in ipairs({ texture, atlas }) do
@@ -244,6 +425,7 @@ local function Classify(unit)
         local okQ, related = pcall(C_QuestLog.UnitIsRelatedToActiveQuest, unit)
         if okQ and not Secret(related) and related == true then return "quest", unable end
     end
+    if IsQuestObject(unit) then return "quest", unable end
 
     for _, text in ipairs({ texture, atlas }) do
         if type(text) == "string" then
@@ -343,6 +525,23 @@ local WISP_TAIL = 7    -- the wisp and its fading tail
 local SHARD_COUNT = 7
 local VEIL_COUNT = 14
 
+-- What climbs the beam in each of the looks that do (Loot for corpses, Skinning).
+local LOOT_ITEMS = {
+    loot = { "obj_coin", "obj_bag" },
+    skinning = { "obj_pelt", "obj_knife" },
+    mining = { "obj_ore", "obj_pick" },
+    herbalism = { "obj_sprout", "obj_scythe" },
+    chests = { "obj_chest", "obj_key" },
+}
+local function SetLootItems(glow, style)
+    if glow.lootKind == style or not glow.loot or not LOOT_ITEMS[style] then return end
+    glow.lootKind = style
+    local list = LOOT_ITEMS[style]
+    for k, piece in ipairs(glow.loot) do
+        piece:SetTexture(ART .. list[(k - 1) % #list + 1] .. ".tga")
+    end
+end
+
 local function Off(texture)
     texture:SetVertexColor(1, 1, 1, 0)
 end
@@ -360,13 +559,36 @@ local function RespawnSparkle(sparkle, size, footY)
     sparkle.twirl = (random() - 0.5) * 5
 end
 
+-- The game shrinks a nameplate as the object gets farther away, so the distance from
+-- the plate down to the object has to shrink with it (a fixed pixel drop sits too low
+-- from far away and too high up close).
+local function PlaceGlow(self)
+    local plate = self.plate
+    if not plate then return end
+    local okScale, plateScale = pcall(plate.GetEffectiveScale, plate)
+    local uiScale = UIParent:GetEffectiveScale()
+    local rel = 1 -- measured in game: the corpse sits a steady ~110 px under its plate whatever the distance
+    if false and okScale and type(plateScale) == "number" and not Secret(plateScale) and uiScale and uiScale > 0 then
+        rel = plateScale / uiScale
+    end
+    if self.placedRel and math.abs(rel - self.placedRel) < 0.005 and self.placedPlate == plate then return end
+    self.placedRel, self.placedPlate = rel, plate
+    self:ClearAllPoints()
+    self:SetPoint("CENTER", plate, "CENTER", self.offX * rel, -self.drop * rel)
+end
+
 local function Animate(self, elapsed)
     if elapsed > 0.1 then elapsed = 0.1 end -- no jump after a frame hitch
+    PlaceGlow(self)
 
     self.appear = min(self.appear + elapsed / 0.35, 1)
     local arrive = 1 - (1 - self.appear) ^ 3 -- 0 -> 1, slowing down
     self.ready = Approach(self.ready, self.unable and 0 or 1, elapsed / 0.25)
     local ready = self.ready
+    -- "near" is whether the node can be interacted with right now: not grayed out by the game
+    -- and, for creatures, within about 10 yards. The Loot look's beam follows it.
+    self.near = Approach(self.near or 0, (self.unable or self.far) and 0 or 1, elapsed / 0.25)
+    local near = self.near
     local locked = 1 - ready
 
     -- The arrival sound waits for the glow's final, full-bright form: the swell-in is
@@ -390,10 +612,20 @@ local function Animate(self, elapsed)
     local wr, wg, wb = Lerp(r, 1, 0.8), Lerp(g, 1, 0.8), Lerp(b, 1, 0.8)
 
     local alpha = arrive * (1 - 0.5 * locked)
-    local size = (self.glowSize or GLOW_SIZE) * (1 + 0.4 * (1 - arrive)) -- tightens in as it arrives
+    local scale = 1
+    if not self.style then -- the real glow, not a settings picture
+        alpha = alpha * NodeHighlight:GetIntensity()
+        scale = NodeHighlight:GetScale()
+        local stay = NodeHighlight:GetStay()
+        if stay > 0 then
+            self.shownFor = (self.shownFor or 0) + elapsed
+            if self.shownFor > stay then alpha = alpha * max(0, 1 - (self.shownFor - stay) / 1.5) end
+        end
+    end
+    local size = (self.glowSize or GLOW_SIZE * scale) * (1 + 0.4 * (1 - arrive)) -- tightens in as it arrives
     local footY = -size * FOOT
     -- A settings picture keeps its own look; the real glow follows the saved one.
-    local style = self.style or (XalsXRDB and XalsXRDB.nodeHighlightStyle) or "fire"
+    local style = self.style or self.kindStyle or "fire"
 
     -- Start every layer off; the chosen look switches on only what it uses.
     Off(self.band); Off(self.ring); Off(self.flare); Off(self.flame); Off(self.flameBack)
@@ -405,6 +637,7 @@ local function Animate(self, elapsed)
     for _, sparkle in ipairs(self.sparkles) do Off(sparkle.star); Off(sparkle.halo) end
     for _, orb in ipairs(self.orbs) do Off(orb) end
     for _, shard in ipairs(self.shards) do Off(shard) end
+    for _, piece in ipairs(self.loot) do Off(piece) end
     for _, veil in ipairs(self.veils) do Off(veil) end
 
     -- A faint dark pool under every look so it still shows on snow and sand.
@@ -767,6 +1000,41 @@ local function Animate(self, elapsed)
             Tint(shard, lr, lg, lb, alpha * Lerp(0.5, 1, ready) * (1 - 0.4 * max(depth, 0)))
         end
 
+    elseif style == "loot" or style == "skinning" or style == "mining" or style == "herbalism" or style == "chests" then
+        SetLootItems(self, style)
+        -- The beam of light in the middle (in the node's colour) with coins and loot bags
+        -- spiralling up it; the far side of each turn dimmer and smaller.
+        self.ring:SetSize(size * 0.6, size * 0.6 * GROUND)
+        self.ring:ClearAllPoints()
+        self.ring:SetPoint("CENTER", self, "CENTER", 0, footY)
+        Tint(self.ring, r, g, b, alpha * Lerp(0.3, 0.9, ready))
+        -- The beam is only there once the node can be looted or interacted with (the same
+        -- moment the flame brightens); it rises as you get close and is gone when you can't.
+        if near > 0.02 and alpha > 0.02 then
+            local beamHeight = size * 1.5 * arrive * near
+            self.beam:SetSize(size * 0.05, max(beamHeight, 1))
+            self.beam:ClearAllPoints()
+            self.beam:SetPoint("BOTTOM", self, "CENTER", 0, footY)
+            self.beam:SetAlpha(alpha * near * (0.8 + 0.2 * breath))
+            self.beam:Show()
+        end
+        for k, piece in ipairs(self.loot) do
+            -- Each piece follows the beam up in a tight spiral, like a tornado made of loot:
+            -- it fades in at the bottom, climbs, and fades out near the top.
+            local rise = (self.phase * 0.05 + k / #self.loot) % 1
+            local angle = self.spin * 0.9 + k * TWO_PI / #self.loot + rise * 5
+            local depth = sin(angle)
+            local height = size * (0.15 + 0.03 * (k % 3)) * (1 - 0.12 * max(depth, 0))
+            piece:SetSize(height, height)
+            piece:ClearAllPoints()
+            piece:SetPoint("CENTER", self, "CENTER", cos(angle) * size * 0.1,
+                footY + size * (0.08 + rise * 1.2) + depth * size * 0.03)
+            piece:SetRotation(depth * 0.25)
+            -- the art is already gold and brown, so it is not tinted
+            -- full strength whether or not the node can be used yet: only the beam waits for that
+            Tint(piece, 1, 1, 1, (alpha / (1 - 0.5 * locked)) * (1 - 0.25 * max(depth, 0)) * min(1, sin(pi * rise) * 2.2))
+        end
+
     elseif style == "aurora" then
         -- A ring of tall, soft curtains of light swaying around the node, most in
         -- its color and every third one a cooler blue.
@@ -852,6 +1120,8 @@ local function BuildGlow(parent)
     for i = 1, 3 * WISP_TAIL do glow.orbs[i] = Layer(glow, "glow", "OVERLAY", 1) end
     for i = 1, SHARD_COUNT do glow.shards[i] = Layer(glow, "shard", "OVERLAY", 2, "BLEND") end
     for i = 1, VEIL_COUNT do glow.veils[i] = Layer(glow, "glow", "ARTWORK", -1) end
+    glow.loot = {}
+    for i = 1, SHARD_COUNT do glow.loot[i] = Layer(glow, i % 2 == 1 and "obj_coin" or "obj_bag", "OVERLAY", 2, "BLEND") end
 
     glow.shade = Layer(glow, "halo", "BACKGROUND", -1, "BLEND")
     glow.band = Layer(glow, "halo", "BACKGROUND", 0)
@@ -925,19 +1195,115 @@ end
 
 -- One look playing on its own, for the settings page: herb green, within reach, standing
 -- on a point footUp pixels above the bottom of parent.
-function NodeHighlight:Preview(parent, style, size, footUp)
-    local picture = BuildGlow(parent)
-    local color = COLORS.herb
-    picture.style, picture.glowSize = style, size
+-- Gives a settings picture the colour (and flame art) of one kind of node.
+function NodeHighlight:Recolor(picture, kind)
+    local color = self:ColorFor(kind)
     picture.r, picture.g, picture.b = color[1], color[2], color[3]
-    picture.appear, picture.ready = 1, 1
-    picture.flame:SetTexture(ART .. "fire_flame_green.tga")
-    picture.flameBack:SetTexture(ART .. "fire_cluster_green.tga")
-    for _, ember in ipairs(picture.embers) do ember:SetTexture(ART .. "fire_embers_green.tga") end
+    local suffix = self:ArtSuffix(kind)
+    picture.flame:SetTexture(ART .. "fire_flame" .. suffix .. ".tga")
+    picture.flameBack:SetTexture(ART .. "fire_cluster" .. suffix .. ".tga")
+    for _, ember in ipairs(picture.embers) do ember:SetTexture(ART .. "fire_embers" .. suffix .. ".tga") end
     ApplyBeamColor(picture.beam, Lerp(color[1], 1, 0.35), Lerp(color[2], 1, 0.35), Lerp(color[3], 1, 0.35))
+end
+
+function NodeHighlight:Preview(parent, style, size, footUp, kind)
+    local picture = BuildGlow(parent)
+    picture.style, picture.glowSize = style, size
+    picture.appear, picture.ready = 1, 1
+    self:Recolor(picture, kind or "herb")
     picture:SetPoint("CENTER", parent, "BOTTOM", 0, footUp + size * FOOT)
     picture:Show()
     return picture
+end
+
+local CanGather -- defined further down
+
+-- The nameplate over whatever the game picked. A game object answers to the picked-target
+-- name directly; an animal's corpse may only be found by looking through the plates for the
+-- one that is the same unit.
+local function PlateForPicked()
+    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, SOFT)
+    if ok and plate then return plate end
+    if not (C_NamePlate.GetNamePlates and UnitIsUnit) then return nil end
+    local okAll, plates = pcall(C_NamePlate.GetNamePlates)
+    if not okAll or type(plates) ~= "table" then return nil end
+    for _, candidate in ipairs(plates) do
+        local token = candidate.namePlateUnitToken
+        if token then
+            local okSame, same = pcall(UnitIsUnit, token, SOFT)
+            if okSame and not Secret(same) and same == true then return candidate end
+        end
+    end
+    return nil
+end
+
+-- What the highlight sees on whatever the game has picked, printed to chat (/xxr glowdebug).
+function NodeHighlight:Diagnose()
+    local function Say(text) print("|cff00ccffXal's XR glow:|r " .. text) end
+    local function Show(v)
+        if v == nil then return "nil" end
+        if Secret(v) then return "(hidden)" end
+        return tostring(v)
+    end
+    Say("highlight on: " .. Show(XalsXRDB and XalsXRDB.nodeHighlightEnabled) .. ", skinning on: "
+        .. Show(not (XalsXRDB and XalsXRDB.nodeHighlightHide == false)))
+    local okU, exists = pcall(UnitExists, SOFT)
+    if not (okU and exists == true) then
+        Say("the game has not picked anything. Stand next to the skinnable animal and press the Interact key target (turn Interact on in Esc > Options > Gameplay).")
+        return
+    end
+    Say("picked: " .. Show(select(2, pcall(UnitName, SOFT))) .. ", game object: "
+        .. Show(select(2, pcall(UnitIsGameObject, SOFT))) .. ", dead: " .. Show(select(2, pcall(UnitIsDead, SOFT))))
+    local okG, guid = pcall(UnitGUID, SOFT)
+    if okG and not Secret(guid) and guid and CanLootUnit then
+        local okL, a, b = pcall(CanLootUnit, guid)
+        Say("loot left: " .. Show(a) .. " / can loot: " .. Show(b) .. (okL and "" or " (call failed)"))
+    end
+    local texture, atlas
+    if not probe then
+        probe = UIParent:CreateTexture(nil, "BACKGROUND")
+        probe:Hide()
+    end
+    local okC, hasCursor = pcall(SetUnitCursorTexture, probe, SOFT, nil, true)
+    if okC and hasCursor then
+        texture = probe:GetTexture()
+        atlas = probe.GetAtlas and probe:GetAtlas()
+    end
+    Say("cursor: " .. Show(texture) .. " / atlas: " .. Show(atlas))
+    Say("corpse that can be skinned: " .. Show(SkinnableCorpse(SOFT)))
+    local kind, unable = Classify(SOFT)
+    Say("seen as: " .. Show(kind) .. (unable and " (grayed out)" or ""))
+    do -- what the game answers about distance to this target, so the beam can be judged against it
+        local okR, inR = pcall(UnitIsInInteractRange or function() end, SOFT)
+        local okD, inD = pcall(CheckInteractDistance or function() end, SOFT, 3)
+        Say("in interact range: " .. (okR and Show(inR) or "call failed") .. ", within 10 yd: " .. (okD and Show(inD) or "call failed")
+            .. ", beam held back: " .. Show(glow and glow.far))
+    end
+    local plate = PlateForPicked()
+    local count = 0
+    if C_NamePlate.GetNamePlates then
+        local okAll, plates = pcall(C_NamePlate.GetNamePlates)
+        if okAll and type(plates) == "table" then count = #plates end
+    end
+    Say("nameplate: " .. (plate and "yes" or "no") .. " (" .. count .. " plates showing), has Skinning: "
+        .. Show(CanGather("hide")))
+    local names = { "SoftTargetInteract", "SoftTargetNameplateInteract", "SoftTargetIconGameObject",
+        "SoftTargetInteractRange", "SoftTargetInteractArc", "nameplateShowEnemies", "nameplateShowAll", "nameplateMaxDistance",
+        "nameplateGameObjectMaxDistance" }
+    local seen = {}
+    for _, name in ipairs(names) do seen[#seen + 1] = name .. "=" .. Show(GetCV(name)) end
+    Say("game settings: " .. table.concat(seen, ", "))
+end
+
+-- The game gives the picked target a nameplate only while SoftTargetNameplateInteract is on,
+-- and several addons switch it off whenever they don't want the target. So it is turned back
+-- on whenever this addon wants the target (at most twice a second, never in combat).
+local gateAt = 0
+local function OpenGate()
+    local now = GetTime()
+    if now - gateAt < 0.5 or InCombatLockdown() then return end
+    gateAt = now
+    if GetCV("SoftTargetNameplateInteract") ~= "1" then SetCV("SoftTargetNameplateInteract", 1) end
 end
 
 local function HideGlow()
@@ -958,15 +1324,31 @@ end
 
 -- Whether this character has the profession for a "herb" or "ore" node. The same check
 -- the markers and routes use: it only says no once the game's data confirms it.
-local function CanGather(kind)
+function CanGather(kind)
     local Helpers = addonTable.Helpers
     if kind == "herb" then
         return Helpers.HasGatheringProfession(Helpers.HERBALISM_SKILL_LINE, Helpers.HERBALISM_NAMES)
     end
+    if kind == "hide" then
+        return Helpers.HasGatheringProfession(Helpers.SKINNING_SKILL_LINE, Helpers.SKINNING_NAMES)
+    end
     return Helpers.HasGatheringProfession(Helpers.MINING_SKILL_LINE, Helpers.MINING_NAMES)
 end
 
+local arcAt = 0
 local function Refresh()
+    -- Every 5 seconds, put back any of the pick settings that something else has changed
+    -- (not only at login). Done even while nothing is picked: with the angle pulled back to
+    -- "straight ahead" nothing off to the side ever gets picked, so nothing below would run.
+    if XalsXRDB and XalsXRDB.nodeHighlightEnabled and not InCombatLockdown() then
+        local now = GetTime()
+        if now - arcAt >= 5 then
+            arcAt = now
+            for name, value in pairs(WantedSettings(XalsXRDB.nodeHighlightSaved)) do
+                if tonumber(GetCV(name)) ~= value then SetCV(name, value) end
+            end
+        end
+    end
     if not (XalsXRDB and XalsXRDB.nodeHighlightEnabled) or not SoftTargetExists() then
         HideGlow()
         return
@@ -983,6 +1365,10 @@ local function Refresh()
         end
         -- No glow (or sound) for a node this character has no profession to gather.
         if not CanGather(kind) then HideGlow() return end
+    elseif kind == "hide" then
+        if XalsXRDB.nodeHighlightHide == false or not CanGather("hide") then HideGlow() return end
+    elseif kind == "corpse" then
+        if XalsXRDB.nodeHighlightCorpse == false then HideGlow() return end
     elseif kind == "quest" then
         if XalsXRDB.nodeHighlightQuest == false then HideGlow() return end
     elseif kind == "chest" then
@@ -992,22 +1378,39 @@ local function Refresh()
         return
     end
 
-    local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, SOFT)
-    if not ok or not plate then
+    OpenGate() -- other addons close this setting whenever the picked thing isn't theirs
+    local plate = PlateForPicked()
+    if not plate then
         HideGlow()
         return
     end
 
     if not glow then glow = BuildGlow() end
-    local color = COLORS[kind]
+    local color = NodeHighlight:ColorFor(kind)
     glow.r, glow.g, glow.b = color[1], color[2], color[3]
+    glow.kindStyle = NodeHighlight:GetStyle(kind)
+    -- a different node while one is already showing: the stay timer starts again
+    local okKey, key = pcall(UnitGUID, SOFT)
+    if not okKey or Secret(key) or type(key) ~= "string" then key = nil end
+    if glow.nodeKey ~= key then
+        glow.nodeKey = key
+        glow.shownFor = 0
+    end
     glow.unable = unable == true
+    -- Whether the node is close enough to interact with right now (any kind: corpses and
+    -- chests have no grayed-out cursor to say so). The game answers this for the picked target.
+    glow.far = false
+    if UnitIsInInteractRange then
+        local okRange, inReach = pcall(UnitIsInInteractRange, SOFT)
+        if okRange and not Secret(inReach) and inReach == false then glow.far = true end
+    end
     -- Herbs burn green, ore burns the natural orange, and everything else (quest
     -- objects, chests) burns violet-blue. The flame art comes in all three hues,
     -- so swap the textures only when the node type changes.
-    if glow.fireKind ~= kind then
-        glow.fireKind = kind
-        local suffix = (kind == "herb" and "_green") or ((kind == "quest" or kind == "chest") and "_blue") or ""
+    local fireKey = NodeHighlight:ArtSuffix(kind)
+    if glow.fireKind ~= fireKey then
+        glow.fireKind = fireKey
+        local suffix = fireKey
         glow.flame:SetTexture(ART .. "fire_flame" .. suffix .. ".tga")
         glow.flameBack:SetTexture(ART .. "fire_cluster" .. suffix .. ".tga")
         for _, ember in ipairs(glow.embers) do
@@ -1015,19 +1418,28 @@ local function Refresh()
         end
     end
     -- Beam color only needs setting when the node type or its state changes.
-    local beamKey = kind .. (glow.unable and "-unable" or "")
+    local lootLook = NodeHighlight:GetStyle(kind)
+    lootLook = lootLook == "loot" or lootLook == "skinning" or lootLook == "mining" or lootLook == "herbalism" or lootLook == "chests"
+    local beamKey = kind .. NodeHighlight:GetColorKey(kind) .. (glow.unable and "-unable" or "") .. (lootLook and "-pure" or "")
     if glow.beamKey ~= beamKey then
         glow.beamKey = beamKey
         if glow.unable then
             ApplyBeamColor(glow.beam, 0.6, 0.6, 0.6)
+        elseif lootLook then
+            -- Loot and Skinning keep the kind's true colour (red stays red, not washed to pink).
+            ApplyBeamColor(glow.beam, color[1], color[2], color[3])
         else
             ApplyBeamColor(glow.beam, Lerp(color[1], 1, 0.35), Lerp(color[2], 1, 0.35), Lerp(color[3], 1, 0.35))
         end
     end
-    glow:ClearAllPoints()
-    glow:SetPoint("CENTER", plate, "CENTER", 0, -OBJECT_DROP)
+    glow.plate = plate
+    glow.offX = 0
+    glow.drop = (kind == "corpse" or kind == "hide") and OBJECT_DROP - 15 or OBJECT_DROP
+    glow.placedRel = nil
+    PlaceGlow(glow)
     if not glow:IsShown() then
         glow.appear = 0 -- swell in again for a newly picked node
+        glow.shownFor = 0
         glow.ready = glow.unable and 0 or 1
         glow:Show()
     end
@@ -1076,8 +1488,100 @@ function NodeHighlight:SetEnabled(enabled)
     SyncRunning()
 end
 
+-- Fading the nameplate of dead creatures (option "Fade nameplates on corpses", on by default).
+-- The game sets the alpha of its own plate frame itself, so fading that frame does nothing.
+-- What plate addons (Platynator, the default plates, and others) draw are children of it, so
+-- the children are faded. Plate addons set their own alpha again whenever they refresh, so the
+-- hook below puts it straight back to 0 while the creature is dead. Plates are reused, so a
+-- faded frame always gets its old alpha back as soon as it isn't a corpse.
+local faded = {}  -- frame -> the alpha it had
+local hooked = {}
+local settingAlpha = false
+
+local function SetQuietly(frame, alpha)
+    settingAlpha = true
+    pcall(frame.SetAlpha, frame, alpha)
+    settingAlpha = false
+end
+
+local function Fade(frame)
+    if faded[frame] == nil then faded[frame] = frame:GetAlpha() end
+    if not hooked[frame] then
+        hooked[frame] = true
+        hooksecurefunc(frame, "SetAlpha", function(self, alpha)
+            if settingAlpha or faded[self] == nil then return end
+            faded[self] = alpha
+            SetQuietly(self, 0)
+        end)
+    end
+    SetQuietly(frame, 0)
+end
+
+local function Unfade(frame)
+    local alpha = faded[frame]
+    if alpha == nil then return end
+    faded[frame] = nil
+    SetQuietly(frame, alpha)
+end
+
+local function IsDeadCreature(unit)
+    local okD, dead = pcall(UnitIsDead, unit)
+    if not okD or Secret(dead) or dead ~= true then return false end
+    local okP, player = pcall(UnitIsPlayer, unit)
+    if okP and not Secret(player) and player == true then return false end
+    return true
+end
+
+local function FadeCorpsePlates()
+    local want = XalsXRDB and XalsXRDB.nodeHighlightFadeDead ~= false
+    local keep = {}
+    local okAll, plates = pcall(C_NamePlate.GetNamePlates)
+    if want and okAll and type(plates) == "table" then
+        local picked = IsDeadCreature(SOFT) and PlateForPicked() or nil
+        for _, plate in ipairs(plates) do
+            local unit = plate.namePlateUnitToken or plate.unitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+            if plate == picked or (unit and IsDeadCreature(unit)) then
+                for _, child in ipairs({ plate:GetChildren() }) do
+                    keep[child] = true
+                    Fade(child)
+                end
+            end
+        end
+    end
+    for frame in pairs(faded) do
+        if not keep[frame] then Unfade(frame) end
+    end
+end
+
+local fadeFrame
+local fadeElapsed = 0
+function NodeHighlight:SyncCorpseFade()
+    if not fadeFrame then
+        fadeFrame = CreateFrame("Frame")
+        fadeFrame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+        fadeFrame:SetScript("OnEvent", function(_, _, unit)
+            local okP, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+            if okP and plate then
+                for _, child in ipairs({ plate:GetChildren() }) do Unfade(child) end
+            end
+        end)
+    end
+    if XalsXRDB and XalsXRDB.nodeHighlightFadeDead ~= false then
+        fadeFrame:SetScript("OnUpdate", function(_, elapsed)
+            fadeElapsed = fadeElapsed + elapsed
+            if fadeElapsed < 0.05 then return end
+            fadeElapsed = 0
+            FadeCorpsePlates()
+        end)
+    else
+        fadeFrame:SetScript("OnUpdate", nil)
+        FadeCorpsePlates() -- puts every faded plate back
+    end
+end
+
 function NodeHighlight:Init()
     if not self.supported or eventFrame then return end
+    self:SyncCorpseFade()
 
     BuildCursorLookup()
 
