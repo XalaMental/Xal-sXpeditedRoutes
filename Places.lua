@@ -466,6 +466,28 @@ function Places:GoToRank(profession, rank)
     end)
 end
 
+-- The best ammo you can use: a test for the vendors that stock it, and its name. Nil with
+-- no bow, crossbow or gun equipped (then any ammo vendor will do).
+local AMMO = {
+    a = { { 40, "Jagged Arrow" }, { 25, "Razor Arrow" }, { 10, "Sharp Arrow" }, { 1, "Rough Arrow" } },
+    b = { { 40, "Accurate Slugs" }, { 25, "Solid Shot" }, { 10, "Heavy Shot" }, { 1, "Light Shot" } },
+}
+local USES = { [2] = "a", [18] = "a", [3] = "b" } -- bow, crossbow, gun
+
+function Places:MyAmmo()
+    local item = GetInventoryItemID and GetInventoryItemID("player", INVSLOT_RANGED or 18)
+    if not item then return nil end
+    local classID, subID = select(6, C_Item.GetItemInfoInstant(item))
+    local field = classID == 2 and USES[subID]
+    if not field then return nil end
+    local level = UnitLevel("player") or 1
+    for _, tier in ipairs(AMMO[field]) do
+        if level >= tier[1] then
+            return function(spot) return (spot[field] or 0) >= tier[1] end, tier[2]
+        end
+    end
+end
+
 -- Goes to the nearest place of a category (profession and rank are only used by "prof";
 -- with no rank, any teacher of the profession counts).
 function Places:GoToCategory(key, profession, rank)
@@ -479,6 +501,10 @@ function Places:GoToCategory(key, profession, rank)
     elseif key == "vendor" then
         -- here "profession" carries the vendor (a VENDORS entry); with none, any vendor will do
         if type(profession) ~= "table" then profession = self.VENDORS[1] end
+        if profession.key == "ammo" then
+            local want, ammo = self:MyAmmo()
+            if want then return self:GoToKind("vendor_ammo", ammo .. " vendor", want) end
+        end
         return self:GoToKind(profession.kinds or ("vendor_" .. profession.key), profession.label)
     elseif key == "class" then
         local token = select(2, UnitClass("player"))
@@ -548,6 +574,8 @@ local function SettleWithTheOther()
         local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("XalsXpeditedRoutes")
         Places.standDown = (loaded and Places.supported) and true or false
     else
+        -- Xal's Places' settings window changes this compass too.
+        Places.Arrow = addonTable.PlacesArrow
         local other = _G.XalsPlacesData
         if type(other) == "table" and type(other.places) == "table"
             and (other.version or 0) > (addonTable.PLACES_VERSION or 0) then
