@@ -1,5 +1,24 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.4.0 - December 13, 2026
+
+---
+
+I wanted it to be obvious what's lying around you without squinting for it, so this one is all about that. Corpses with loot, skins, ore, herbs and chests each get their own glow now, the game's interact settings stay put so you don't have to face a thing dead on, and Routes remembers where you can't walk so it stops sending you there. Thanks for being part of the Xal family.
+
+### 🆕 New
+- **Five new glows (WoW: Forever)** - Loot for corpses, Skinning, Mining, Herbalism and Chests, each with its own color and little pieces that spiral up around it. The beam shows when you're close enough to reach.
+- **Skinning and loot (WoW: Forever)** - skinnable animals and corpses with loot glow too.
+- **Your call (WoW: Forever)** - pick a different look for each kind, and set how bright, how big and how long the glow is.
+- **Fade nameplates on corpses (WoW: Forever)** - the nameplate over a dead creature now fades away. It's on by default, and you can switch it off under Node Highlight.
+- **Bad spots (WoW: Forever)** - ground you can't walk on is saved when you run into it, and routes go round it. Spots are quietly shared so everyone's routes get better; switch that off under Integrations.
+- **Ammo vendor (WoW: Forever)** - the ammo card finds a vendor selling the best arrows or bullets you can use.
+
+### 🔧 Fixed
+- The game's interact settings are put back every 5 seconds if something else changes them.
+- Quest items light up.
+- Cleaning up duplicate nodes no longer touches your glow choices.
+
 ## 3.3.0 - December 8, 2026
 
 ---
