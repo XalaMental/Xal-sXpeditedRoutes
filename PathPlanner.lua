@@ -29,7 +29,7 @@ local MAX_TWO_OPT_PASSES = 8
 -- if less precise). This is the single shared distance function used by
 -- route building (greedy nearest-neighbor, 2-opt) AND clustering - fixing
 -- it here covers all of them, not just the live compass.
-local function DistanceBetween(mapID, ax, ay, bx, by)
+local function PlainDistance(mapID, ax, ay, bx, by)
     local dx, dy = bx - ax, by - ay
     local approxDistance = math.sqrt(dx * dx + dy * dy) * Helpers.FALLBACK_YARDS_PER_UNIT
 
@@ -45,6 +45,15 @@ local function DistanceBetween(mapID, ax, ay, bx, by)
         end
     end
     return approxDistance
+end
+
+-- The distance plus a penalty for each saved bad spot (BadSpots.lua) the leg would run
+-- through, so stops you can really reach come first.
+local function DistanceBetween(mapID, ax, ay, bx, by)
+    local d = PlainDistance(mapID, ax, ay, bx, by)
+    local spots = addonTable.BadSpots
+    if spots and spots.supported then d = d + spots:Penalty(mapID, ax, ay, bx, by) end
+    return d
 end
 
 -- Sanity cap on the RAW normalized map-coordinate distance between two
@@ -476,6 +485,25 @@ function PathPlanner:StepForward()
             addonTable.TomTomBridge:SyncCurrentStop(self:CurrentStop(), self.pathMapID)
         end
     end
+end
+
+-- A new bad spot was found (or cleared) while a route is going: put the stops still ahead
+-- back in the best order from where you stand. The stop you are heading for stays first.
+function PathPlanner:Reorder()
+    if not self:InProgress() or not self.pathMapID then return end
+    local position = C_Map.GetPlayerMapPosition(self.pathMapID, "player")
+    if not position then return end
+    local px, py = position:GetXY()
+    if not px or not py then return end
+    local path, cursor = self.currentPath, self.stopCursor
+    local ahead = {}
+    for i = cursor + 1, #path do ahead[#ahead + 1] = path[i] end
+    if #ahead < 2 then return end
+    local current = path[cursor]
+    local order = ImproveWithTwoOpt(self.pathMapID, current.x, current.y,
+        BuildGreedyOrder(self.pathMapID, current.x, current.y, ahead))
+    for i, stop in ipairs(order) do path[cursor + i] = stop end
+    if addonTable.Markers.UpdatePins then addonTable.Markers:UpdatePins() end
 end
 
 function PathPlanner:SkipPin()
