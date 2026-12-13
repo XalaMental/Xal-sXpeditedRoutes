@@ -27,25 +27,22 @@ local Brand = addonTable.BrandStyle
 -- ── Update this block every release to match CHANGELOG.md ──────
 -- (no "version" field here on purpose - see note above)
 W.WHATS_NEW = {
-    date = "December 8, 2026",
+    date = "December 13, 2026",
     intro = "",
     sections = {
         { heading = "New", items = {
-            "A new look: settings window, floating button, Gather Tally, pop-ups and minimap button.",
-            "Three silver arrows (Open arc, Needle, Ring) and four new map markers.",
-            "Dungeon list (WoW: Forever): only what your level has reached, with Alliance and Horde tabs.",
-            "Herb or ore tracking turns itself back on if it drops off, and a small card tells you (WoW: Forever).",
-            "Places opens piles of cards that show how far the nearest one is, plus Nearest Vendor (WoW: Forever).",
-            "Three new node glows: Wisps, Crystal shards and Aurora (WoW: Forever).",
+            "Five new glows for loot, skinning, mining, herbalism and chests (WoW: Forever).",
+            "Skinnable animals and corpses with loot glow too (WoW: Forever).",
+            "Fade nameplates on corpses: on by default, switch it off under Node Highlight (WoW: Forever).",
+            "Routes go round ground you can't walk on. Spots you run into are quietly shared; switch that off under Integrations, Bad spots (WoW: Forever).",
+            "The ammo card finds a vendor selling the best ammo you can use (WoW: Forever).",
         } },
         { heading = "Fixed", items = {
-            "Our arrow stays up with TomTom sync or Shortest Path installed.",
-            "A cancelled dungeon waypoint no longer comes back, and right-click removes the map pin.",
-            "The dungeon list columns no longer overlap.",
+            "Interact settings are put back every 5 seconds if something changes them.",
+            "Quest items light up.",
         } },
     },
-}
--- ── Version check ────────────────────────────────────────────
+}-- ── Version check ────────────────────────────────────────────
 -- C_AddOns.GetAddOnMetadata is the current namespaced API (available on
 -- Retail, MoP Classic, and Classic Era alike since Dragonflight); the bare
 -- global is kept as a fallback only, same defensive pattern used elsewhere
