@@ -5,10 +5,11 @@
 --
 -- The family compass for Places (the same arrow as Xal's Quest Compass, with the Routes
 -- map in the middle): an arrowhead circling the map medallion to point the way, the yards and
--- the place underneath, and the walk drawn on the world map and the minimap. Shortest Path
--- Forever works the walk out (its public walk-path call) without starting a journey of its
--- own, so Polestar's arrow, and anyone else's, carries on beside ours. Without Shortest Path
--- it points straight at the place.
+-- the place underneath, and the walk drawn on the world map and the minimap. Xal's Bearings
+-- works the walk out first (its public walk-path call), PathLab if Bearings isn't installed,
+-- then Shortest Path Forever, all without starting a journey of their own, so Polestar's
+-- arrow, and anyone else's, carries on beside ours. With none of them it points straight at
+-- the place.
 --
 -- Settings, in the host's db().places:
 --   compass = false    use the older waypoint behavior instead (the compass is on by default)
@@ -31,6 +32,8 @@ local PLAN_WAIT = 3 -- seconds between asking for a walk
 local PLAN_GIVE_UP = 30 -- seconds to wait on one before asking again
 local DEFAULT_X, DEFAULT_Y = -220, 160 -- left of the gathering compass's default spot
 
+local WorldOf -- continent, north, west for a place on a map (below)
+local routerName = "Shortest Path" -- who worked out the walk, for what is said in chat
 local guide -- the frame on screen
 local driver -- ticks while we're pointing the way
 local place -- the destination as a map and 0-1 x, y, for asking for walks
@@ -63,6 +66,41 @@ local function Saved()
 end
 
 local function API()
+    -- Xal's Bearings first, when it is installed: it works the walk out on its own good map, no trip started
+    local bearings = _G.XalsBearingsAPI
+    if type(bearings) == "table" and type(bearings.WalkPath) == "function" then
+        routerName = "Xal's Bearings"
+        return { WalkPath = function(owner, _, spot, done)
+            local continent, north, west = WorldOf(spot)
+            if not continent then return nil, "no world position" end
+            return bearings.WalkPath(owner, continent, north, west, done)
+        end }
+    end
+    -- PathLab next, when Bearings isn't installed: it plans on foot and hands back the walk in world yards
+    local pathlab = _G.PathlabAPI
+    if type(pathlab) == "table" and type(pathlab.FindWorldPath) == "function" then
+        routerName = "PathLab"
+        return { WalkPath = function(_, _, spot, done)
+            local continent, north, west = WorldOf(spot)
+            if not continent then return nil, "no world position" end
+            local fromNorth, fromWest, _, here = UnitPosition("player")
+            if not fromNorth or here ~= continent then return nil, "not on the same continent" end
+            local dropped = false
+            local ok, accepted, why = pcall(pathlab.FindWorldPath, continent, fromNorth, fromWest, north, west, function(path, reason)
+                if dropped then return end
+                if not path then done(nil, reason) return end
+                local points = {}
+                for _, p in ipairs(path.points or {}) do -- PathLab gives yards north and west, as UnitPosition does
+                    points[#points + 1] = { continent = path.map or continent, north = p.x, west = p.y }
+                end
+                done({ points = points })
+            end)
+            if not ok then return nil, accepted end
+            if not accepted then return nil, why end -- refused: why is the reason
+            return function() dropped = true end
+        end }
+    end
+    routerName = "Shortest Path"
     local spf = _G.ShortestPathForever
     local api = type(spf) == "table" and spf.API
     if type(api) == "table" and type(api.WalkPath) == "function" then return api end
@@ -156,7 +194,7 @@ end
 --------------------------------------------------------------------------------
 
 -- Continent, yards north, yards west for a place on a map.
-local function WorldOf(spot)
+function WorldOf(spot)
     if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
     local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, spot.map, CreateVector2D(spot.x, spot.y))
     if not (ok and continent and world) then return nil end
@@ -172,12 +210,16 @@ end
 local function Report(why)
     if why == "combat" or why == "loading" or why == toldWhy then return end
     toldWhy = why
-    Say(string.format("Shortest Path couldn't plan a walk (%s), so the compass points straight there.", tostring(why)))
+    Say(string.format("%s couldn't plan a walk (%s), so the compass points straight there.", routerName, tostring(why)))
 end
 
 -- Takes up a walk Shortest Path worked out.
 local function TakeWalk(path)
     local points = {}
+    for _, p in ipairs(path.points or {}) do -- a walk from Xal's Bearings, already in world yards
+        points[#points + 1] = { continent = p.continent, north = p.north, west = p.west }
+    end
+    if #points > 0 and Yards(goal.north, goal.west, points[#points]) < 1 then points[#points] = nil end
     for _, waypoint in ipairs(path.waypoints or {}) do
         local continent, north, west = WorldOf(waypoint)
         if continent then
