@@ -321,8 +321,8 @@ local function WaypointPage()
             Switch("Show the whole route as a line",
                 "On your minimap and world map, from you through every stop still ahead.",
                 OnByDefault("showTrailLine")),
-            WalkingRoute("Walking route with Shortest Path Forever",
-                "Our arrow and route line go round hills and walls. Needs that free addon."),
+            WalkingRoute("Walking route",
+                "Our arrow and route line go round hills and walls. Uses Xal's Bearings, or PathLab or Shortest Path Forever if Bearings isn't installed."),
         } },
     }
 
@@ -563,7 +563,7 @@ end
 local function IntegrationsPage()
     local router = {
         WalkingRoute("Draw the walking route",
-            "Our arrow and route line go round hills and walls, using its walk. Needs that free addon."),
+            "Our arrow and route line go round hills and walls. Uses Xal's Bearings, or PathLab or Shortest Path Forever if Bearings isn't installed."),
     }
     local sections = {}
     local spots = addonTable.BadSpots
@@ -575,7 +575,7 @@ local function IntegrationsPage()
                 function(on) spots:SetSharing(on) end),
         } }
     end
-    sections[#sections + 1] = { "Shortest Path Forever", router }
+    sections[#sections + 1] = { "Walking route", router }
     sections[#sections + 1] = { "TomTom", {
         Switch("Sync TomTom's arrow to your route", "Does nothing if TomTom isn't installed.",
             OffByDefault("tomtomSyncEnabled", function(on)
