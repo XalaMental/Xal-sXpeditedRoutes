@@ -1,9 +1,10 @@
 -- ShortestRoute.lua
 -- Xal's Xpedited Routes
 --
--- Optional: with the Shortest Path Forever addon installed, asks its public API only to
--- work out the walk (ShortestPathForever.API.WalkPath). No journey is started there: our
--- own arrow points along the walk, and our own route line draws it.
+-- Optional: asks Xal's Bearings (XalsBearingsAPI.WalkPath) to work out the walk, or PathLab
+-- (PathlabAPI.FindWorldPath) when Bearings isn't installed, or Shortest Path Forever
+-- (ShortestPathForever.API.WalkPath) after that. No journey is started there: our own arrow
+-- points along the walk, and our own route line draws it.
 --
 -- A walk is worked out on the map you are standing on. Until the destination is on it, or
 -- while no answer has come, the arrow points straight there.
@@ -20,7 +21,39 @@ local REACHED = 8       -- yards from a bend before the arrow takes the next
 -- journeys an earlier version of this addon started in Shortest Path
 local OLD_OWNERS = { "XalsXpeditedRoutes-Gathering", "XalsXpeditedRoutes" }
 
+local WorldOf -- continent, north, west for a spot on a map (below)
+
+-- Who works out the walk: Xal's Bearings first, PathLab when Bearings isn't installed, then
+-- Shortest Path Forever. Each answers WalkPath(owner, "player", { map, x, y }, done) the same way.
 local function API()
+    local bearings = _G.XalsBearingsAPI
+    if type(bearings) == "table" and type(bearings.WalkPath) == "function" then
+        return { WalkPath = function(owner, _, spot, done)
+            local continent, north, west = WorldOf(spot.map, spot.x, spot.y)
+            if not continent then return nil end
+            return bearings.WalkPath(owner, continent, north, west, done)
+        end }
+    end
+    local pathlab = _G.PathlabAPI
+    if type(pathlab) == "table" and type(pathlab.FindWorldPath) == "function" then
+        return { WalkPath = function(_, _, spot, done)
+            local continent, north, west = WorldOf(spot.map, spot.x, spot.y)
+            local fromNorth, fromWest, _, here = UnitPosition("player")
+            if not (continent and fromNorth) or here ~= continent then return nil end
+            local dropped = false
+            local accepted = pathlab.FindWorldPath(continent, fromNorth, fromWest, north, west, function(path, reason)
+                if dropped then return end
+                if not path then done(nil, reason) return end
+                local points = {}
+                for _, p in ipairs(path.points or {}) do -- yards north and west, as UnitPosition gives them
+                    points[#points + 1] = { continent = path.map or continent, north = p.x, west = p.y }
+                end
+                done({ points = points })
+            end)
+            if not accepted then return nil end
+            return function() dropped = true end
+        end }
+    end
     local spf = _G.ShortestPathForever
     local api = type(spf) == "table" and spf.API
     if type(api) == "table" and type(api.WalkPath) == "function" then return api end
@@ -41,7 +74,7 @@ function ShortestRoute:SetEnabled(on)
 end
 
 -- continent, yards north, yards west for a spot on a map
-local function WorldOf(map, x, y)
+function WorldOf(map, x, y)
     local ok, continent, world = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
     if not (ok and continent and world) then return nil end
     local north, west = world:GetXY()
@@ -79,6 +112,10 @@ end
 
 function Follower:Take(path)
     local points = {}
+    for _, p in ipairs(path.points or {}) do -- a walk from Bearings or PathLab, already in world yards
+        points[#points + 1] = { continent = p.continent, north = p.north, west = p.west }
+    end
+    if #points > 0 and Yards(self.goal.north, self.goal.west, points[#points]) < 1 then points[#points] = nil end
     for _, waypoint in ipairs(path.waypoints or {}) do
         local continent, north, west = WorldOf(waypoint.map, waypoint.x, waypoint.y)
         if continent then
