@@ -14,6 +14,8 @@ Thank you for being part of the Xal family.
 - **Walks from Xal's Bearings** - the gathering arrow, the route line and the Places compass ask Xal's Bearings for the way around hills and walls first.
 - **PathLab as a backup** - if Bearings isn't installed, Routes asks PathLab. Shortest Path Forever is still the last stop, and with none of them you get a straight line.
 - **Walking route switch** - renamed and re-worded under Settings and Integrations so it says which add-ons it uses.
+- **Next button (WoW: Forever)** - on the town compass, it leads you to the next-nearest place of the same kind. `next` works as a chat command word too.
+- **Find a place (WoW: Forever)** - a "Type a place..." box above the tavern-sign piles.
 
 ## 3.4.0 - December 13, 2026
 
