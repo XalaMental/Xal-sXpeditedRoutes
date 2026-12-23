@@ -9,7 +9,7 @@
 ## SavedVariables: XalsXRDB
 ## SavedVariablesPerCharacter: XalsXRCharDB
 ## IconTexture: Interface\AddOns\XalsXpeditedRoutes\Textures\Menu\MinimapBundle
-## OptionalDeps: HereBeDragons, ShortestPathForever, XalsPlaces
+## OptionalDeps: HereBeDragons, XalsBearings, Pathlab, ShortestPathForever, XalsPlaces
 
 
 libs\LibStub\LibStub.lua
