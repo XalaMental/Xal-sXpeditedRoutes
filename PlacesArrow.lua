@@ -187,6 +187,44 @@ local function CreateGuide()
 
     guide.view = Compass.New(guide, Compass.PLACES_CENTER, true)
     if Host.arrowLooks then guide.view:SetLook(Arrow:GetLook()) end
+
+    -- "Next": lead me to the next nearest one of the same kind (Places:GoToNext)
+    local Brand = addonTable.BrandStyle
+    local skip = CreateFrame("Button", nil, guide)
+    skip:SetSize(46, 22)
+    skip:SetPoint("LEFT", guide, "RIGHT", 26, 0)
+    local fill = skip:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints()
+    fill:SetColorTexture(0.05, 0.05, 0.07, 0.85)
+    local lr, lg, lb = Compass.LineColor()
+    for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local line = skip:CreateTexture(nil, "BORDER")
+        line:SetColorTexture(lr, lg, lb, 0.9)
+        line:SetPoint(edge[1])
+        line:SetPoint(edge[2])
+        if edge[3] then line:SetHeight(1) else line:SetWidth(1) end
+    end
+    local words = skip:CreateFontString(nil, "OVERLAY")
+    words:SetFont((Brand and Brand.BODY_SEMIBOLD_FONT_PATH) or "Fonts\\FRIZQT__.TTF", 12, "")
+    words:SetPoint("CENTER", 0, 0)
+    words:SetText("Next")
+    words:SetTextColor(1, 1, 1, 1)
+    skip:SetScript("OnEnter", function(self)
+        fill:SetColorTexture(0.16, 0.16, 0.2, 0.95)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("|cff00ccff" .. Host.tooltip .. "|r")
+        GameTooltip:AddLine("Lead me to the next nearest one.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    skip:SetScript("OnLeave", function()
+        fill:SetColorTexture(0.05, 0.05, 0.07, 0.85)
+        GameTooltip:Hide()
+    end)
+    skip:SetScript("OnClick", function()
+        local Places = addonTable.Places
+        if Places and Places.GoToNext then Places:GoToNext() end
+    end)
 end
 
 --------------------------------------------------------------------------------
