@@ -1,5 +1,20 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.5.0 - December 23, 2026
+
+---
+
+I got tired of the arrow and the route line pointing straight through hills and walls whenever the walking-path add-on you had wasn't the one Routes knew about. So this update teaches Routes to ask Xal's Bearings for the walk first. If you don't have Bearings, it asks PathLab, and then Shortest Path Forever like before. If you have none of them, it still points straight at the spot, same as always.
+
+The gathering arrow, the route line and the Places compass all use this now. The walking route switch in settings is renamed to say which add-ons it uses.
+
+Thank you for being part of the Xal family.
+
+### 🆕 New
+- **Walks from Xal's Bearings** - the gathering arrow, the route line and the Places compass ask Xal's Bearings for the way around hills and walls first.
+- **PathLab as a backup** - if Bearings isn't installed, Routes asks PathLab. Shortest Path Forever is still the last stop, and with none of them you get a straight line.
+- **Walking route switch** - renamed and re-worded under Settings and Integrations so it says which add-ons it uses.
+
 ## 3.4.0 - December 13, 2026
 
 ---
