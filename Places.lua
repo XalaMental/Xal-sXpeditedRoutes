@@ -219,7 +219,13 @@ end
 -- continent (a town you pass through may not have one); or nil plus a short reason.
 -- If the client can't turn map points into world points it falls back to the current zone.
 -- want, when given, is a test a spot also has to pass.
-function Places:Nearest(kind, want)
+-- skip, when given, is a set of spot keys (see SpotKey) that don't count: the ones already
+-- visited by "next". A sixth result is the key of the spot found.
+local function SpotKey(map, spot)
+    return tostring(map) .. ":" .. tostring(spot[1]) .. ":" .. tostring(spot[2])
+end
+
+function Places:Nearest(kind, want, skip)
     if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then
         return nil, "this game version can't give your map position"
     end
@@ -232,7 +238,8 @@ function Places:Nearest(kind, want)
     if not addonTable.PLACES then return nil, "no place data loaded" end
 
     local side = MySide()
-    local function Allowed(spot)
+    local function Allowed(spot, map)
+        if skip and skip[SpotKey(map, spot)] then return false end
         if want and not want(spot) then return false end
         return spot[3] == "N" or not side or spot[3] == side
     end
@@ -248,7 +255,7 @@ function Places:Nearest(kind, want)
                 local spots = zone[oneKind]
                 if spots then
                     for _, spot in ipairs(spots) do
-                        if Allowed(spot) then
+                        if Allowed(spot, zoneMap) then
                             -- the world point of a spot never changes: worked out once and kept on the spot
                             if spot.wc == nil then
                                 local c, wx, wy = WorldPoint(zoneMap, spot[1] / 100, spot[2] / 100)
@@ -271,7 +278,7 @@ function Places:Nearest(kind, want)
         local zone = addonTable.PLACES[mapID]
         for _, oneKind in ipairs(kinds) do
             for _, spot in ipairs(zone and zone[oneKind] or {}) do
-                if Allowed(spot) then
+                if Allowed(spot, mapID) then
                     local yards = Helpers.NodeDistanceYards(Engine, mapID, px, py, spot[1] / 100, spot[2] / 100)
                     if yards and (not bestYards or yards < bestYards) then
                         best, bestYards, bestMap = spot, yards, mapID
@@ -284,7 +291,7 @@ function Places:Nearest(kind, want)
     if not best then
         return nil, "none known on this continent for your faction"
     end
-    return bestMap, best[1] / 100, best[2] / 100, bestYards, best[4]
+    return bestMap, best[1] / 100, best[2] / 100, bestYards, best[4], SpotKey(bestMap, best)
 end
 
 -- Shortest Path Forever (a separate addon, when installed) plans a walking route round
@@ -398,6 +405,7 @@ end
 -- asked for, TomTom's arrow and the map pin. Right-clicking the compass and /xplaces stop
 -- both come here, so nobody has to open the world map to clear it.
 function Places:ClearTarget()
+    self.lastGo = nil
     local compass = addonTable.PlacesArrow
     if compass then compass:Stop() end
 
@@ -443,9 +451,14 @@ end
 
 -- Goes to the nearest place of a data kind. label is what to call it in chat; want, when
 -- given, narrows which spots count.
-function Places:GoToKind(kind, label, want)
-    local mapID, x, y, yards, name = self:Nearest(kind, want)
+-- skip and again are for "next": the spots already led to, and that this is a second go.
+function Places:GoToKind(kind, label, want, skip, again)
+    local mapID, x, y, yards, name, key = self:Nearest(kind, want, skip)
     if not mapID or type(x) ~= "number" then
+        if again then
+            Say("That was the last " .. label:lower() .. " I know on this continent, so you are still heading to it.")
+            return false
+        end
         Say("No " .. label:lower() .. ": " .. tostring(x) .. ".")
         local others = want and Elsewhere(kind, want) or ""
         if others ~= "" then Say("You'll find one at: " .. others .. ".") end
@@ -457,8 +470,23 @@ function Places:GoToKind(kind, label, want)
     local what = (name and not objectKind) and (label .. ", " .. name) or label
     local zone = ZoneName(mapID)
     SetTarget(mapID, x, y, what .. " (" .. zone .. ")")
-    Say(string.format("Heading to the nearest %s in %s, about %d yards away.", what, zone, math.floor(yards + 0.5)))
+    -- remembered, so "next" can lead to the one after this
+    skip = skip or {}
+    if key then skip[key] = true end
+    self.lastGo = { kind = kind, label = label, want = want, skip = skip }
+    Say(string.format("Heading to the %s %s in %s, about %d yards away.", again and "next nearest" or "nearest", what, zone,
+        math.floor(yards + 0.5)))
     return true
+end
+
+-- Leads to the next nearest one of whatever you were last pointed at.
+function Places:GoToNext()
+    local last = self.lastGo
+    if not last then
+        Say("Nothing to skip yet: point yourself at a place first.")
+        return false
+    end
+    return self:GoToKind(last.kind, last.label, last.want, last.skip, true)
 end
 
 -- Goes to the nearest teacher of one rank of a profession. A trainer of a higher rank
@@ -543,8 +571,9 @@ function Places:GoByWord(text)
         return false
     end
     text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "next" or text == "next one" or text == "next nearest" then return self:GoToNext() end
     if text == "" then
-        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, vendor, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession (for example " .. Host.command .. " mining).")
+        Say("Say where: forge, anvil, fire, mailbox, inn, flight, bank, auction, repair, vendor, general goods, food, reagents, ammo, pet, stable, weapon, class, or a profession (for example " .. Host.command .. " mining), or next for the next nearest one.")
         return false
     end
     -- "weapon daggers" / "weapon master daggers": the weapon words after the category word
