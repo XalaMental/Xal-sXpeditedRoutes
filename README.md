@@ -61,7 +61,7 @@ Click the tavern sign, fan out a pile of cards and pick: inn, bank, auction hous
 
 ## Needs
 
-[HereBeDragons](https://www.curseforge.com/wow/addons/herebedragons) for map markers everywhere except Forever. Shortest Path Forever, TomTom and Xal's Places are optional.
+[HereBeDragons](https://www.curseforge.com/wow/addons/herebedragons) for map markers everywhere except Forever. Xal's Bearings, PathLab, Shortest Path Forever, TomTom and Xal's Places are optional. Walking routes come from Bearings first, then PathLab, then Shortest Path Forever.
 
 ## Credits and license
 
