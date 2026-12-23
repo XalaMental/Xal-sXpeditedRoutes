@@ -97,6 +97,8 @@ local PROF_INFO = {
 }
 
 local button, comb, sign
+local finder                        -- the box above the piles where a place can be typed
+local FIND_W = 130
 local piles, cards = {}, {}
 local isOpen, progress = false, 0
 local group, sub, tierProf          -- what is showing: a pile's key, a second row, a profession's ranks
@@ -538,6 +540,11 @@ end
 
 local function Layout()
     local ease = SmoothStep(progress)
+    if finder and #shownGroups > 0 then
+        finder:ClearAllPoints()
+        finder:SetPoint("BOTTOMLEFT", comb, "CENTER", PILE_X - (1 - ease) * 40, PileY(1) + CH / 2 + 10)
+        finder:SetAlpha(math.min(1, progress * 1.5))
+    end
     for index, g in ipairs(shownGroups) do
         local pile = piles[g.key]
         pile:SetAlpha(math.min(1, progress * 1.5))
@@ -564,6 +571,7 @@ end
 
 local function AnyOver()
     if button and button:IsMouseOver() then return true end
+    if finder and (finder:IsMouseOver() or finder:HasFocus()) then return true end
     for _, g in ipairs(shownGroups) do
         if piles[g.key]:IsMouseOver() then return true end
     end
@@ -615,6 +623,10 @@ local function Close()
     group, sub, tierProf = nil, nil, nil
     if comb and comb:IsShown() then
         for _, pile in pairs(piles) do pile:EnableMouse(false) end
+        if finder then
+            finder:ClearFocus()
+            finder:EnableMouse(false)
+        end
         for _, card in ipairs(cards) do card:Hide() end
         comb.list = {}
         dirty = true
@@ -672,6 +684,14 @@ end
 -- Puts the current piles and row of cards in place.
 function Fill()
     colors = Colors()
+    if finder then
+        finder:EnableMouse(isOpen)
+        local c = colors
+        finder.fill:SetColorTexture(c.face[1], c.face[2], c.face[3], 0.97)
+        for _, line in ipairs(finder.lines) do line:SetColorTexture(c.header[1], c.header[2], c.header[3], 0.9) end
+        finder:SetTextColor(c.text[1], c.text[2], c.text[3], 1)
+        finder.hint:SetTextColor(c.text[1], c.text[2], c.text[3], 0.5)
+    end
     wipe(shownGroups)
     for _, g in ipairs(GROUPS) do
         if GroupHasAny(g) then shownGroups[#shownGroups + 1] = g end
@@ -711,6 +731,62 @@ function Fill()
     Layout()
 end
 
+-- The find box: type a place (the same words as the chat command, and "next") and press Enter.
+local function BuildFinder()
+    local Brand = addonTable.BrandStyle
+    local font = Brand.BODY_SEMIBOLD_FONT_PATH
+    finder = CreateFrame("EditBox", nil, comb)
+    finder:SetSize(FIND_W, 22)
+    finder:SetAutoFocus(false)
+    finder:SetMaxLetters(40)
+    finder:SetTextInsets(8, 8, 0, 0)
+    finder:SetFont(font, 12, "")
+    finder:SetFrameLevel(comb:GetFrameLevel() + 6)
+    finder.fill = finder:CreateTexture(nil, "BACKGROUND")
+    finder.fill:SetAllPoints()
+    finder.lines = {}
+    for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                            { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local line = finder:CreateTexture(nil, "BORDER")
+        line:SetPoint(edge[1])
+        line:SetPoint(edge[2])
+        if edge[3] then line:SetHeight(1) else line:SetWidth(1) end
+        finder.lines[#finder.lines + 1] = line
+    end
+    finder.hint = finder:CreateFontString(nil, "OVERLAY")
+    finder.hint:SetFont(font, 12, "")
+    finder.hint:SetPoint("LEFT", 8, 0)
+    finder.hint:SetText("Type a place...")
+    local function Hint()
+        finder.hint:SetShown(finder:GetText() == "" and not finder:HasFocus())
+    end
+    finder:SetScript("OnTextChanged", Hint)
+    finder:SetScript("OnEditFocusGained", Hint)
+    finder:SetScript("OnEditFocusLost", Hint)
+    finder:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    finder:SetScript("OnEnterPressed", function(self)
+        local text = self:GetText()
+        if text == "" then
+            self:ClearFocus()
+            return
+        end
+        if Places:GoByWord(text) then
+            self:SetText("")
+            self:ClearFocus()
+            Close()
+        end
+    end)
+    finder:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("|cff00ccff" .. Host.tooltip .. "|r")
+        GameTooltip:AddLine("Type a place and press Enter: mailbox, forge, inn, bank, flight, repair, vendor, "
+            .. "a profession such as mining, or next for the next nearest one.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    finder:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    Hint()
+end
+
 local function BuildComb()
     comb = CreateFrame("Frame", Host.frame .. "Menu", button)
     comb:SetSize(1, 1)
@@ -725,6 +801,7 @@ local function BuildComb()
         group, sub, tierProf = nil, nil, nil
     end)
     if UISpecialFrames then table.insert(UISpecialFrames, Host.frame .. "Menu") end
+    BuildFinder()
 end
 
 local function Open()
