@@ -312,6 +312,11 @@ local function SetTargetViaRouter(mapID, x, y, label)
     if Host.ownArrow then return false, nil end
     local s = Saved()
     if s and s.noRouter then return false, nil end -- switched off: nothing to say
+    -- Xal's Bearings, when it is installed, walks you there on its own map
+    local bearings = _G.XalsBearingsAPI
+    if type(bearings) == "table" and type(bearings.SetDestination) == "function" then
+        if bearings.SetDestination(ROUTER_OWNER, mapID, x, y, label) then return true end
+    end
     local spf = _G.ShortestPathForever
     if type(spf) ~= "table" then return false, "Shortest Path Forever isn't loaded (is it enabled for this character?)" end
     if type(spf.API) ~= "table" or type(spf.API.Navigate) ~= "function" then
@@ -400,6 +405,8 @@ function Places:ClearTarget()
     if type(spf) == "table" and type(spf.API) == "table" and type(spf.API.Cancel) == "function" then
         pcall(spf.API.Cancel, ROUTER_OWNER)
     end
+    local bearings = _G.XalsBearingsAPI
+    if type(bearings) == "table" and type(bearings.Clear) == "function" then pcall(bearings.Clear, ROUTER_OWNER) end
 
     RemoveTomTom()
 
