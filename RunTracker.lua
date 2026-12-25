@@ -87,6 +87,30 @@ local function FormatDuration(seconds)
     return string.format("%ds", seconds)
 end
 
+-- What one of this item sells to a vendor for, in copper (0 when the game has not
+-- loaded the item yet or it has no vendor price). The sell price is the 11th value
+-- either lookup returns.
+local function VendorPrice(link)
+    local lookup = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+    if not lookup then return 0 end
+    local price = select(11, lookup(link))
+    return tonumber(price) or 0
+end
+
+-- copper as "12g 40s" (zero parts left out)
+local function FormatMoney(copper)
+    copper = math.max(0, math.floor(copper + 0.5))
+    local gold = math.floor(copper / 10000)
+    local silver = math.floor((copper % 10000) / 100)
+    local rest = copper % 100
+    local parts = {}
+    if gold > 0 then parts[#parts + 1] = gold .. "g" end
+    if silver > 0 then parts[#parts + 1] = silver .. "s" end
+    if rest > 0 and gold == 0 then parts[#parts + 1] = rest .. "c" end
+    if #parts == 0 then return "0c" end
+    return table.concat(parts, " ")
+end
+
 --------------------------------------------------------------------------------
 -- Tally capture
 --------------------------------------------------------------------------------
@@ -704,9 +728,15 @@ function RunTracker:Render()
 
     local flat = {}
     local total = 0
+    local worth = 0 -- what the whole haul sells to a vendor for, in copper
     for _, entry in pairs(self.tally) do
         table.insert(flat, entry)
         total = total + entry.count
+        if entry.link then
+            -- an item the game had not loaded yet is looked up again on the next repaint
+            if not entry.price or entry.price == 0 then entry.price = VendorPrice(entry.link) end
+            worth = worth + entry.price * entry.count
+        end
     end
     table.sort(flat, function(a, b)
         if a.count ~= b.count then return a.count > b.count end
@@ -728,6 +758,18 @@ function RunTracker:Render()
             entry.drawn = entry.count
             row:Show()
             used = i
+        end
+        -- what the haul sells for, and per hour once there are a few minutes of it to go by
+        if worth > 0 and (not XalsXRDB or XalsXRDB.haulGoldPerHour ~= false) then
+            local seconds = self.active and (time() - self.startTime) or (self.runDuration or 0)
+            local text = "Worth " .. FormatMoney(worth)
+            if seconds >= 60 then
+                text = text .. "  |  " .. FormatMoney(worth * 3600 / seconds) .. "/hr"
+            end
+            used = used + 1
+            local row = AcquireRow(used)
+            row:SetPlain(text)
+            row:Show()
         end
         local plain
         if #flat == 0 then
