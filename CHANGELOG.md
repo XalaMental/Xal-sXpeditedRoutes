@@ -1,5 +1,19 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.6.0 - December 25, 2026
+
+---
+
+I wanted to know if a run was actually worth my time, so now the Gather Tally tells me. It adds up what everything you've picked up would sell for, and once you've been at it for a minute it shows how much that works out to an hour. There's a switch in settings if you'd rather not see it, and Routes now knows about the newest game patch too.
+
+Thank you for being part of the Xal family.
+
+### 🆕 New
+- **Gold per hour** - the Gather Tally shows what your haul would sell to a vendor for, and the hourly rate after your first minute. Turn it off with the Gold per hour switch under Timers.
+
+### 🔧 Fixed
+- Routes now lists game version 12.2.0 as supported.
+
 ## 3.5.0 - December 23, 2026
 
 ---
