@@ -40,7 +40,7 @@ Click the tavern sign, fan out a pile of cards and pick: inn, bank, auction hous
 * Tracking that turns itself back on if it drops off (Forever)
 * A dungeon list matched to your level and faction (Forever)
 * About 22,600 Classic nodes in 46 zones, added on first login (Forever)
-* A Gather Tally floating over the world
+* A Gather Tally floating over the world, with what your haul is worth and gold per hour
 * Fifteen marker styles, three silver arrows, sounds, optional node sharing
 * Lumber and an Xperimental Dungeon Nav on Retail
 
