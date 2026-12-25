@@ -97,7 +97,7 @@ local NON_MAP_KEYS = {
     arrowProgressColor = true, pinAlpha = true,
     duplicateDistanceYards = true, duplicateDistanceMigrated = true, showMinimapMarkers = true, sounds = true, places = true, showWorldMapMarkers = true, compassArrowStyle = true, arrowScale = true, tomtomSyncEnabled = true,
     freshnessMinutes = true, showHaulSummary = true, haulFramePosition = true,
-    haulShowIcons = true, haulFontScale = true, haulGatherTimer = true, haulRouteTimer = true,
+    haulShowIcons = true, haulFontScale = true, haulGatherTimer = true, haulRouteTimer = true, haulGoldPerHour = true,
     arrowTextScale = true, dungeonCoords = true, dungeonButtonEnabled = true, dungeonButtonSide = true,
     minimap = true, helperButtonScale = true, groupingDistanceYards = true, showTrailLine = true,
     boundaryNodes = true, helperButtonFadeWhenIdle = true, optionsWindowPoint = true,
