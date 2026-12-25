@@ -401,6 +401,8 @@ local function TallyPage()
             OffByDefault("haulGatherTimer", function() Tracker("Render") end)),
         Switch("Route timer", "Times how long a route has run.",
             OffByDefault("haulRouteTimer", function() Tracker("Render") end)),
+        Switch("Gold per hour", "Shows what your haul sells to a vendor for, and how much that is an hour.",
+            OnByDefault("haulGoldPerHour", function() Tracker("Render") end)),
     } }
     sections[#sections + 1] = { "Dungeon Nav (Xperimental)", {
         Switch("Show a dungeon waypoint button", "Click it to pick a dungeon and drop a waypoint at its entrance.",
