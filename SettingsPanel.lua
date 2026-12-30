@@ -403,6 +403,8 @@ local function TallyPage()
             OffByDefault("haulRouteTimer", function() Tracker("Render") end)),
         Switch("Gold per hour", "Shows what your haul sells to a vendor for, and how much that is an hour.",
             OnByDefault("haulGoldPerHour", function() Tracker("Render") end)),
+        Switch("Use Trade Skill Master prices", "If Trade Skill Master is installed, values the haul at its auction market price instead of the vendor price.",
+            OnByDefault("haulUseTSM", function() Tracker("ResetPrices") Tracker("Render") end)),
     } }
     sections[#sections + 1] = { "Dungeon Nav (Xperimental)", {
         Switch("Show a dungeon waypoint button", "Click it to pick a dungeon and drop a waypoint at its entrance.",
