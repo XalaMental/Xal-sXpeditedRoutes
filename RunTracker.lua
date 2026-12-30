@@ -97,6 +97,25 @@ local function VendorPrice(link)
     return tonumber(price) or 0
 end
 
+-- What one of this item is worth on the auction house, in copper, from Trade Skill
+-- Master's market value when that add-on is installed (nil when it is not, the item
+-- has no price, or the player turned this off). TSM_API is called with dots, never colons.
+local function MarketPrice(link)
+    if XalsXRDB and XalsXRDB.haulUseTSM == false then return nil end
+    local tsm = _G.TSM_API
+    if type(tsm) ~= "table" or not tsm.ToItemString or not tsm.GetCustomPriceValue then return nil end
+    local ok, itemString = pcall(tsm.ToItemString, link)
+    if not ok or not itemString then return nil end
+    local ok2, value = pcall(tsm.GetCustomPriceValue, "DBMarket", itemString)
+    if ok2 and type(value) == "number" and value > 0 then return value end
+    return nil
+end
+
+-- the price used for the tally: auction value when there is one, else the vendor price
+local function ItemPrice(link)
+    return MarketPrice(link) or VendorPrice(link)
+end
+
 -- copper as "12g 40s" (zero parts left out)
 local function FormatMoney(copper)
     copper = math.max(0, math.floor(copper + 0.5))
@@ -734,7 +753,7 @@ function RunTracker:Render()
         total = total + entry.count
         if entry.link then
             -- an item the game had not loaded yet is looked up again on the next repaint
-            if not entry.price or entry.price == 0 then entry.price = VendorPrice(entry.link) end
+            if not entry.price or entry.price == 0 then entry.price = ItemPrice(entry.link) end
             worth = worth + entry.price * entry.count
         end
     end
@@ -789,6 +808,11 @@ function RunTracker:Render()
     end
 
     frame:SetHeight(folded and HEADER_HEIGHT or ROWS_TOP + used * ROW_HEIGHT)
+end
+
+-- forget the prices worked out so far, so a changed price setting takes hold
+function RunTracker:ResetPrices()
+    for _, entry in pairs(self.tally) do entry.price = nil end
 end
 
 -- A still window with a few items, for the settings page. Fills holder from the top and
