@@ -1,5 +1,16 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.6.1 - December 30, 2026
+
+---
+
+Gold per hour was reading way too low for ore and herbs, because a vendor pays next to nothing for them. So now, if you have a supported auction add-on installed, the Gather Tally values your haul at what it would really sell for. There's a switch in settings if you'd rather go back to vendor prices.
+
+Thank you for being part of the Xal family.
+
+### 🆕 New
+- **Auction prices in gold per hour** - with Trade Skill Master installed, the Gather Tally values your haul at its auction market price. Without it, or for an item it has no price for, it uses the vendor price like before. Turn it off with the "Use Trade Skill Master prices" switch under Timers.
+
 ## 3.6.0 - December 25, 2026
 
 ---
