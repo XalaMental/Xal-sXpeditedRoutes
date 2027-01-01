@@ -1,5 +1,16 @@
 # Xal's Xpedited Routes - Changelog
 
+## 3.7.0 - January 1, 2027
+
+---
+
+When you farm, you're usually after a certain number of something, like the 200 herbs a crafting order needs. So now you can right-click any item on the Gather Tally and tell it how many you want. It counts up toward that number, and when you get there it lets you know, so you don't have to keep watching. There's a switch in settings if you'd rather not have it.
+
+Thank you for being part of the Xal family.
+
+### 🆕 New
+- **Item goals** - right-click an item on the Gather Tally and type how many you want. The tally shows your progress like "12 / 200", and a message and sound tell you when you reach it. Clear a goal by leaving the box empty. Turn the whole thing off with the "Item goals" switch under Timers.
+
 ## 3.6.1 - December 30, 2026
 
 ---
