@@ -116,6 +116,79 @@ local function ItemPrice(link)
     return MarketPrice(link) or VendorPrice(link)
 end
 
+--------------------------------------------------------------------------------
+-- Item goals: a target count per item, set by right-clicking its row. Saved in
+-- XalsXRDB.haulGoals (item key -> number); "Item goals" switch turns them off.
+--------------------------------------------------------------------------------
+local function GoalsOn()
+    return not XalsXRDB or XalsXRDB.haulItemGoals ~= false
+end
+
+local function GoalFor(key)
+    if not key or not GoalsOn() or not XalsXRDB or type(XalsXRDB.haulGoals) ~= "table" then return nil end
+    local goal = tonumber(XalsXRDB.haulGoals[key])
+    if goal and goal > 0 then return goal end
+    return nil
+end
+
+-- tells the player once when an item's count reaches its goal
+function RunTracker:CheckGoal(entry)
+    local goal = GoalFor(entry.key)
+    if not goal then entry.goalMet = nil return end
+    if entry.count >= goal then
+        if not entry.goalMet then
+            entry.goalMet = true
+            print("|cff00ccffXal's XR:|r Goal reached: " .. entry.count .. " / " .. goal .. " "
+                .. (entry.link or "") .. ".")
+            if SOUNDKIT and SOUNDKIT.READY_CHECK then pcall(PlaySound, SOUNDKIT.READY_CHECK, "Master") end
+        end
+    else
+        entry.goalMet = nil
+    end
+end
+
+function RunTracker:SetGoal(key, text)
+    if not key or not XalsXRDB then return end
+    if type(XalsXRDB.haulGoals) ~= "table" then XalsXRDB.haulGoals = {} end
+    local goal = math.floor(tonumber(text) or 0)
+    XalsXRDB.haulGoals[key] = goal > 0 and goal or nil
+    local entry = self.tally and self.tally[key]
+    if entry then entry.goalMet = nil self:CheckGoal(entry) end
+    self:Render()
+end
+
+local function ApplyGoalPopup(popup)
+    local box = popup.editBox or popup.EditBox
+    if box and popup.data then RunTracker:SetGoal(popup.data, box:GetText()) end
+end
+
+if StaticPopupDialogs then
+    StaticPopupDialogs["XXR_SET_GOAL"] = {
+        text = "How many %s do you want? Leave it empty to clear the goal.",
+        button1 = ACCEPT or "OK",
+        button2 = CANCEL or "Cancel",
+        hasEditBox = 1,
+        maxLetters = 6,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        OnShow = function(self)
+            local box = self.editBox or self.EditBox
+            if not box then return end
+            local current = GoalFor(self.data)
+            box:SetText(current and tostring(current) or "")
+            box:HighlightText()
+        end,
+        OnAccept = function(self) ApplyGoalPopup(self) end,
+        EditBoxOnEnterPressed = function(self)
+            local parent = self:GetParent()
+            ApplyGoalPopup(parent)
+            parent:Hide()
+        end,
+        EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+    }
+end
+
 -- copper as "12g 40s" (zero parts left out)
 local function FormatMoney(copper)
     copper = math.max(0, math.floor(copper + 0.5))
@@ -314,8 +387,10 @@ local function AddLoot(msg, gatherType)
         -- the tally window's display. nil is a real possibility (loot from
         -- something Helpers.DetectGatherType doesn't recognize) and gets its
         -- own fallback section rather than being dropped.
-        RunTracker.tally[key] = { link = link, icon = icon, count = count, type = gatherType }
+        entry = { link = link, icon = icon, count = count, type = gatherType, key = key }
+        RunTracker.tally[key] = entry
     end
+    RunTracker:CheckGoal(entry)
 end
 
 function RunTracker:OnGatherSucceeded(spellID)
@@ -618,6 +693,7 @@ local function BuildRow(parent)
         name:SetText(text)
         count:SetText("")
         self.link = nil
+        self.key = nil
     end
 
     -- the number turns emerald for a moment when it goes up
@@ -719,7 +795,16 @@ local function AcquireRow(index)
         if not self.link then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(self.link)
+        if GoalsOn() and self.key then
+            GameTooltip:AddLine("Right-click to set a goal", 0.76, 0.78, 0.82)
+        end
         GameTooltip:Show()
+    end)
+    row:SetScript("OnMouseUp", function(self, button)
+        if button ~= "RightButton" or not self.key or not GoalsOn() or not StaticPopupDialogs then return end
+        local name = GetItemNameFromLink(self.link) or "of these"
+        local popup = StaticPopup_Show("XXR_SET_GOAL", name)
+        if popup then popup.data = self.key end
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- rows are dragged along with the window
@@ -771,8 +856,11 @@ function RunTracker:Render()
             local entry = flat[i]
             local row = AcquireRow(i)
             local r, g, b = GetLinkColor(entry.link)
-            row:SetItem(entry.icon or 134400, GetItemNameFromLink(entry.link) or "?", entry.count, r, g, b, true)
+            local goal = GoalFor(entry.key)
+            row:SetItem(entry.icon or 134400, GetItemNameFromLink(entry.link) or "?",
+                goal and (entry.count .. " / " .. goal) or entry.count, r, g, b, true)
             row.link = entry.link
+            row.key = entry.key
             if entry.drawn and entry.count > entry.drawn then row:Flash() end
             entry.drawn = entry.count
             row:Show()
