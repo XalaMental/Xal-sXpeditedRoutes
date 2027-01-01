@@ -405,6 +405,8 @@ local function TallyPage()
             OnByDefault("haulGoldPerHour", function() Tracker("Render") end)),
         Switch("Use Trade Skill Master prices", "If Trade Skill Master is installed, values the haul at its auction market price instead of the vendor price.",
             OnByDefault("haulUseTSM", function() Tracker("ResetPrices") Tracker("Render") end)),
+        Switch("Item goals", "Right-click an item on the Gather Tally to set how many you want. The tally shows your progress and tells you when you get there.",
+            OnByDefault("haulItemGoals", function() Tracker("Render") end)),
     } }
     sections[#sections + 1] = { "Dungeon Nav (Xperimental)", {
         Switch("Show a dungeon waypoint button", "Click it to pick a dungeon and drop a waypoint at its entrance.",
